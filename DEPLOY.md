@@ -3379,6 +3379,31 @@ the restart's minute could not connect (the functions container was not up
 yet). The timer alerted once, to the journal only. The next run, once those
 two calls had left the 20-minute window, passed every check (`RECOVERED`).
 Run the jobs check at least 20 minutes after a service restart.
+**Refreshed 2026-12-01** to `main` (21.27's notify emails and Auth
+templates with the email mark, 21.28's `X-Robots-Tag` and `noindex` meta,
+21.11's seasons): staging stood at `0084`. A `pre-migration` backup (§9.12);
+`main`'s compose unchanged since the 2026-11-25 `PATCH` and every `content:`
+file matching the one Coolify wrote, so no `PATCH` and no storage update;
+migration `0085` pushed over the loopback and `check-migrations` clean (85
+agree); a new functions image (probed with `probe-functions-image.sh`) and a
+new `shift-web` (same inputs, signup on; `check-bundle.mjs` read 28 files,
+none secret-shaped, and `probe-web-image.sh` passed). The web application was
+deployed first and the service restarted after it (`?latest=true`), so GoTrue
+fetched the templates from the live `shift-web`; GoTrue logged no
+`auth-entrypoint:` line and did not restart, and the functions container runs
+the new image. Live: every answer of the app carries `X-Robots-Tag: noindex,
+nofollow` and its page the `noindex, nofollow` meta; `/email-mark.png` is
+served `public, max-age=31536000, immutable`. GoTrue's template URLs are the
+app origin's `/auth-email/{confirmation,recovery,email-change}.html`; each
+serves the new layout (the email mark, *Smjenko*; the confirmation byte-equal
+to `main`'s build), and a signup to `delivered+brand@resend.dev` answered 200
+with the confirmation sent and nothing logged as an error, GoTrue fetching
+`confirmation.html` from the new `shift-web` for it. That account was deleted.
+The checks below passed, unchanged from the last refresh, and the CSP sweep
+found no violation and no failed request. `dvd-mladost`'s verifier reports 0
+mismatches as a dispatcher, and the one known hand edit as the admin.
+`shift-ops jobs-check staging`, run 21 minutes after the restart, passed
+every check (no failed call in the window).
 
 **What exists in Coolify.** A project `shift` with an environment `staging`
 (the founder's choice; the epic had named a project `shift-staging`), holding:
@@ -4078,6 +4103,21 @@ apex, above). It needs the apex DNS record, which is the founder's
 step: an `A` record for `<domain>` (and one for `www.<domain>`) to the
 server's public IPv4, DNS-only, as the other names (§9.11). Nothing in the
 repository names the domain or the address.
+
+**Redeployed 2026-12-01** with story 21.28, on the loopback registry until
+20.6's pipeline builds it: built from `main` with production's canonical
+origin and contact address and `LANDING_INDEXABLE=1`, but `LANDING_APP_URL`
+still staging's app (production has no app yet; rebuild when it has), probed
+(`probe-landing-image.sh` with the apex origin passed), pushed, the
+application's www *Direction* changed from *non-www* to *Allow www & non-www*
+(`PATCH /applications/<uuid>` with `"redirect": "both"`) with both names still
+its domains, and deployed; Coolify's proxy was not restarted. Live: the apex
+answers `200` with `index, follow`, the canonical link, `og:image` and one
+JSON-LD block; `robots.txt` names `<canonical>/sitemap.xml`; `/sitemap.xml`
+and `/og-image.png` answer `200`; `https://www.<domain>/x?y=1` answers the
+image's `301` (with its CSP) to `https://<domain>/x?y=1`, and
+`http://www.<domain>/` goes `307` to `https://www.<domain>/`, `301` to the
+apex, and ends on `200`. Search Console is still the founder's step.
 
 **Redeploying the page after a change (story 21.28 onwards).** Build from the
 commit with the environment's inputs, probe, then deploy as above:
