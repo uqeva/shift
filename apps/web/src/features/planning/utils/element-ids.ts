@@ -49,3 +49,12 @@ export const ADD_SHIFT_HINT_ID = 'member-add-shift-hint';
 export const ADD_SHIFT_DIALOG_HEADING_ID = 'member-add-shift-dialog-heading';
 /** STORY 21.6: *Dodaj smjenu*'s date before one is chosen. */
 export const NO_DATE = '';
+
+/** STORY 22.3: *Pojedinačni dani*'s card, its form, *Što se mijenja* and the erasure confirmation. */
+export const SINGLE_DAY_HEADING_ID = 'single-day-heading';
+export const SINGLE_DAY_DIALOG_HEADING_ID = 'single-day-dialog-heading';
+export const SINGLE_DAY_PREVIEW_HEADING_ID = 'single-day-preview-heading';
+export const SINGLE_DAY_ERASURES_ID = 'single-day-erasures';
+export const SINGLE_DAY_DATE_ID = 'single-day-date';
+export const SINGLE_DAY_VALUE_ID = 'single-day-value';
+export const SINGLE_DAY_ERROR_ID = 'single-day-error';

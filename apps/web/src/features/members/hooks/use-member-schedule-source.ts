@@ -1,16 +1,18 @@
-import { SCHEDULE_SOURCE_PERSONAL, type ScheduleSource } from '@shift/domain';
+import { SCHEDULE_SOURCE_MANUAL, SCHEDULE_SOURCE_PERSONAL, SCHEDULE_SOURCE_TEAM, type ScheduleSource } from '@shift/domain';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { CALENDAR_KEY } from '@/features/calendar/services/snapshot';
+import { CALENDAR_KEY, type CalendarSnapshot } from '@/features/calendar/services/snapshot';
 import { useErasureConfirmation, type ShownErasures } from '@/features/conflicts/hooks/use-erasure-confirmation';
+import type { ErasureReadsHook } from '@/features/conflicts/hooks/use-erasure-reads';
 import { CHECK_REFUSED, CHECK_UNAVAILABLE } from '@/features/conflicts/services/erasure-check';
-import type { MemberScreen } from '@/features/members/hooks/member-edit-context';
 import {
   CHANGE_CANCEL,
   CHANGE_SET,
   EMPTY_PATTERN_ROW,
   EMPTY_SCHEDULE_DRAFT,
+  NO_START_STEP,
+  PERSONAL_EMPTY_SCHEDULE_DRAFT,
   NEW_PATTERN,
   SCHEDULE_SOURCE_UNAVAILABLE,
   SOURCE_PAST,
@@ -21,6 +23,7 @@ import {
   SOURCE_WRITE_FAILED,
   SOURCE_WRITE_REFUSED,
   draftSequenceOf,
+  fourWeeksOf,
   patternOptionsOf,
   scheduleSourceCheckOf,
   scheduleSourceFactsOf,
@@ -29,6 +32,7 @@ import {
   draftWithRow,
   writeScheduleChange,
   type PatternOption,
+  type PreviewDay,
   type ScheduleSourceAsk,
   type ScheduleSourceChange,
   type ScheduleSourceDraft,
@@ -45,6 +49,32 @@ import { focusLater } from '@/utils/focus-later';
 /** What landed last, said on the card: a version set, or the scheduled one cancelled. */
 export type ScheduleSourceSaved = typeof CHANGE_SET | typeof CHANGE_CANCEL;
 
+/** The sources an organization's dialog offers, in order. */
+const ORGANIZATION_SOURCES: readonly ScheduleSource[] = [SCHEDULE_SOURCE_TEAM, SCHEDULE_SOURCE_PERSONAL, SCHEDULE_SOURCE_MANUAL];
+/** STORY 22.3: a personal account's — its own turnus, or only by hand; never a team's (it has none). */
+const PERSONAL_SOURCES: readonly ScheduleSource[] = [SCHEDULE_SOURCE_PERSONAL, SCHEDULE_SOURCE_MANUAL];
+
+/** What the hook reads of the page it serves: the member page's screen, or *Moj turnus*'s own reads. */
+export interface ScheduleSourceScreen {
+  /** The member the card is about: the page's, or the person themself. */
+  readonly id: string;
+  /** The organization's today, or `null` while it is not known. */
+  readonly today: string | null;
+  readonly calendarSnapshot: CalendarSnapshot | null;
+  /** The three fresh reads every check stands on. */
+  readonly readErasures: ErasureReadsHook;
+}
+
+/** STORY 22.3: how the dialog is worded and what it offers. */
+export interface ScheduleSourceOptions {
+  /**
+   * *Moj turnus* (UX-DR88): the person's own turnus — two sources, the
+   * person's own words, and a four-week preview in *Što se mijenja*. Without
+   * it, the member page's *Raspored osobe* as 21.10 built it.
+   */
+  readonly personal?: boolean;
+}
+
 /** The refusals *Vrijedi od* answers for: focus goes back to it. */
 const DATE_REFUSALS: ReadonlySet<string> = new Set([SOURCE_UNCHOSEN, SOURCE_PAST, SOURCE_SCHEDULED, SOURCE_TAKEN, SOURCE_UNCHANGED]);
 
@@ -59,8 +89,9 @@ const DATE_REFUSALS: ReadonlySet<string> = new Set([SOURCE_UNCHOSEN, SOURCE_PAST
  * confirms the cancel of the scheduled version the same way. Every rule is
  * `@/features/members/services/schedule-source`'s.
  */
-export function useMemberScheduleSource(screen: MemberScreen) {
+export function useMemberScheduleSource(screen: ScheduleSourceScreen, options: ScheduleSourceOptions = {}) {
   const { id, today, calendarSnapshot, readErasures } = screen;
+  const personal = options.personal === true;
   const queryClient = useQueryClient();
   const working = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
@@ -72,7 +103,10 @@ export function useMemberScheduleSource(screen: MemberScreen) {
   const confirmButton = useRef<HTMLButtonElement>(null);
   const erasuresSave = useRef<HTMLButtonElement>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [draft, setDraft] = useState<ScheduleSourceDraft>(EMPTY_SCHEDULE_DRAFT);
+  // STORY 22.3 (FR-97, P-5): on *Moj turnus* no start step is chosen for the person.
+  const emptyDraft = personal ? PERSONAL_EMPTY_SCHEDULE_DRAFT : EMPTY_SCHEDULE_DRAFT;
+  const firstStep = personal ? NO_START_STEP : 0;
+  const [draft, setDraft] = useState<ScheduleSourceDraft>(emptyDraft);
   const [asked, setAsked] = useState<ScheduleSourceAsk | null>(null);
   const [checked, setChecked] = useState<ScheduleSourceReady | null>(null);
   const [pending, setPending] = useState(false);
@@ -93,14 +127,15 @@ export function useMemberScheduleSource(screen: MemberScreen) {
   useEffect(() => {
     shownMember.current = id;
     erasureDialog.current.drop();
-    setDraft(EMPTY_SCHEDULE_DRAFT);
+    setDraft(emptyDraft);
     setFormOpen(false);
     setChecked(null);
     setAsked(null);
     setRefusal(null);
     setUnchecked(false);
     setSaved(null);
-  }, [id]);
+    // `emptyDraft` is one of two module constants, fixed by the page: only `id` moves.
+  }, [id, emptyDraft]);
 
   const facts: ScheduleSourceFacts | null =
     calendarSnapshot === null || today === null ? null : scheduleSourceFactsOf(calendarSnapshot, id, today);
@@ -116,6 +151,20 @@ export function useMemberScheduleSource(screen: MemberScreen) {
 
     return known.ok ? known.shiftTypeIds : null;
   }, [calendarSnapshot, draft]);
+
+  // STORY 22.3: the person's first four weeks under the checked change, in *Što se mijenja*;
+  // `null` for a cancel, an organization's dialog, or a day the domain could not derive.
+  const fourWeeks: readonly PreviewDay[] | null = useMemo(() => {
+    if (!personal || checked === null || calendarSnapshot === null || checked.change.kind !== CHANGE_SET) return null;
+
+    try {
+      return fourWeeksOf(calendarSnapshot, checked.change);
+    } catch (cause) {
+      console.error(SCHEDULE_SOURCE_UNAVAILABLE, cause);
+
+      return null;
+    }
+  }, [personal, checked, calendarSnapshot]);
 
   function typeName(shiftTypeId: string): string {
     return calendarSnapshot?.types.find((type) => type.id === shiftTypeId)?.name ?? shiftTypeId;
@@ -151,13 +200,18 @@ export function useMemberScheduleSource(screen: MemberScreen) {
   const edits = {
     setSource: (source: ScheduleSource) => change({ source }),
     setEffectiveFrom: (effectiveFrom: string) => change({ effectiveFrom }),
-    setPattern: (patternId: string | null) => change({ patternId, startStep: 0 }),
+    setPattern: (patternId: string | null) => change({ patternId, startStep: firstStep }),
     setStartStep: (startStep: number) => change({ startStep }),
     // Functional updates: two edits in one tick each see the other.
     setRow: (index: number, row: { readonly shiftTypeId?: string; readonly count?: string }) => {
       setRefusal(null);
       setUnchecked(false);
-      setDraft((current) => draftWithRow(current, index, row));
+      setDraft((current) => {
+        const next = draftWithRow(current, index, row);
+
+        // A pattern whose length changed has its start chosen again (on *Moj turnus*, by the person).
+        return next.startStep === current.startStep ? next : { ...next, startStep: firstStep };
+      });
     },
     addRow: () => {
       setRefusal(null);
@@ -169,7 +223,7 @@ export function useMemberScheduleSource(screen: MemberScreen) {
       setRefusal(null);
       setUnchecked(false);
       setDraft((current) =>
-        current.rows.length === 1 ? current : { ...current, rows: current.rows.filter((_, at) => at !== index), startStep: 0 },
+        current.rows.length === 1 ? current : { ...current, rows: current.rows.filter((_, at) => at !== index), startStep: firstStep },
       );
     },
   };
@@ -294,7 +348,7 @@ export function useMemberScheduleSource(screen: MemberScreen) {
     } else if (outcome.ok) {
       setSaved(change.kind);
       setAsked(null);
-      setDraft(EMPTY_SCHEDULE_DRAFT);
+      setDraft(emptyDraft);
       focusLater([() => opener.current], () => null);
     } else {
       setRefusal(outcome.code);
@@ -376,6 +430,9 @@ export function useMemberScheduleSource(screen: MemberScreen) {
   }
 
   return {
+    personal,
+    sources: personal ? PERSONAL_SOURCES : ORGANIZATION_SOURCES,
+    fourWeeks,
     facts,
     patterns,
     types,

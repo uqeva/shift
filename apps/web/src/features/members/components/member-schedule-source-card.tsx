@@ -1,4 +1,5 @@
 import { SCHEDULE_SOURCE_MANUAL, SCHEDULE_SOURCE_PERSONAL, SCHEDULE_SOURCE_TEAM, type ScheduleSource } from '@shift/domain';
+import { useId } from 'react';
 import type { ReactNode, SyntheticEvent } from 'react';
 
 import { OfflineWriteNote } from '@/components/offline-write-note';
@@ -18,11 +19,19 @@ import {
   CHANGE_CANCEL,
   CHANGE_SET,
   NO_CHOICE,
+  NO_START_STEP,
+  PREVIEW_NONE,
+  PREVIEW_OFF,
   changeFromOf,
   scheduleSourceFactsOf,
   scheduleSourceMessageKey,
+  SOURCE_UNCHANGED,
+  SOURCE_WRITE_FAILED,
   scheduleSourceRefusalMessageKey,
   type PatternRun,
+  type PreviewDay,
+  type ScheduleSourceRefusal,
+  type ScheduleSourceWriteFailure,
   type ScheduleSourceFact,
   type ScheduleSourceFacts,
 } from '@/features/members/services/schedule-source';
@@ -46,7 +55,8 @@ import { ManualPreviewBody } from '@/features/planning/components/manual-preview
 import { ShortStaffedBlock } from '@/features/staffing/components/short-staffed-block';
 import { t } from '@/lib/i18n';
 import { useWriteGate } from '@/lib/offline/use-write-gate';
-import { shownDate } from '@/utils/text';
+import { formatIsoDayMonth, formatIsoWeekdayShortName } from '@/lib/i18n/format';
+import { NO_TEXT, shownDate } from '@/utils/text';
 
 /**
  * A member's schedule source today and the change scheduled after it, as
@@ -57,11 +67,11 @@ export function memberScheduleFactsOf(calendar: CalendarSnapshot, memberId: stri
   return scheduleSourceFactsOf(calendar, memberId, today);
 }
 
-/** The sources in the order the dialog offers them. */
-const SOURCES: readonly ScheduleSource[] = [SCHEDULE_SOURCE_TEAM, SCHEDULE_SOURCE_PERSONAL, SCHEDULE_SOURCE_MANUAL];
+/** A source's one-line explanation under its choice; STORY 22.3: in the person's own words on *Moj turnus*. */
+function sourceHint(source: ScheduleSource, personal: boolean): string {
+  if (personal && source === SCHEDULE_SOURCE_PERSONAL) return t('mojTurnus.turnus.hint.personal');
+  if (personal && source === SCHEDULE_SOURCE_MANUAL) return t('mojTurnus.turnus.hint.manual');
 
-/** A source's one-line explanation under its choice. */
-function sourceHint(source: ScheduleSource): string {
   switch (source) {
     case SCHEDULE_SOURCE_TEAM:
       return t('rasporedOsobe.hint.team');
@@ -70,6 +80,25 @@ function sourceHint(source: ScheduleSource): string {
     case SCHEDULE_SOURCE_MANUAL:
       return t('rasporedOsobe.hint.manual');
   }
+}
+
+/**
+ * A refusal in words; STORY 22.3: the two that name *the person* in the third
+ * person are said to the person themself on *Moj turnus*.
+ */
+function refusalText(code: ScheduleSourceRefusal | ScheduleSourceWriteFailure, personal: boolean): string {
+  if (personal && code === SOURCE_UNCHANGED) return t('mojTurnus.turnus.error.unchanged');
+  if (personal && code === SOURCE_WRITE_FAILED) return t('mojTurnus.turnus.error.failed');
+
+  return t(scheduleSourceRefusalMessageKey(code));
+}
+
+/** A source's name; STORY 22.3: *Vlastiti turnus* and *Samo ručno* on *Moj turnus*. */
+function sourceName(source: ScheduleSource, personal: boolean): string {
+  if (personal && source === SCHEDULE_SOURCE_PERSONAL) return t('mojTurnus.turnus.source.personal');
+  if (personal && source === SCHEDULE_SOURCE_MANUAL) return t('mojTurnus.turnus.source.manual');
+
+  return t(scheduleSourceMessageKey(source));
 }
 
 /** `Dan ×5, Slobodno ×2`. */
@@ -81,8 +110,8 @@ function runsText(runs: readonly PatternRun[], typeName: (id: string) => string)
  * One fact line: the source, its date, and a personal rotation's pattern and
  * start. STORY 21.26: *Ljudi bez turnusa* says each person's with it too.
  */
-export function factText(fact: ScheduleSourceFact, typeName: (id: string) => string): string {
-  const source = t(scheduleSourceMessageKey(fact.source));
+export function factText(fact: ScheduleSourceFact, typeName: (id: string) => string, personal = false): string {
+  const source = sourceName(fact.source, personal);
   const base = fact.effectiveFrom === null ? source : t('rasporedOsobe.since', { source, date: shownDate(fact.effectiveFrom) });
 
   if (fact.runs === null || fact.startStep === null) return base;
@@ -100,18 +129,34 @@ export function factText(fact: ScheduleSourceFact, typeName: (id: string) => str
  * `useMemberScheduleSource`'s and `schedule-source`'s.
  */
 export function MemberScheduleSourceCard({ edit }: { readonly edit: MemberEdit }): ReactNode {
-  const source = edit.scheduleSource;
+  return <ScheduleSourceCard source={edit.scheduleSource} />;
+}
+
+/**
+ * STORY 22.3 (UX-DR88, AD-24 as amended): *Moj turnus*'s second block — the
+ * same card, hook and dialogs for the person themself
+ * (`useMemberScheduleSource(…, { personal: true })`): *Vlastiti turnus* or
+ * *Samo ručno* from *Vrijedi od*, with the four weeks in *Što se mijenja*.
+ */
+export function PersonalTurnusCard({ source }: { readonly source: MemberScheduleSource }): ReactNode {
+  return <ScheduleSourceCard source={source} />;
+}
+
+/** The card both pages draw: *Raspored osobe* on the member page, *Moj turnus* in a personal account. */
+function ScheduleSourceCard({ source }: { readonly source: MemberScheduleSource }): ReactNode {
   const gate = useWriteGate();
-  const { facts } = source;
+  const { facts, personal } = source;
   const scheduled = facts?.scheduled ?? null;
   const dialogsOpen = source.formOpen || source.checked !== null || source.erasures.shown !== null;
+  // STORY 22.3: a person with no version of their own has no turnus yet, and is told so.
+  const unset = personal && facts !== null && facts.current.effectiveFrom === null && facts.scheduled === null;
 
   return (
     <Card className="min-w-0">
       <section aria-labelledby={MEMBER_SCHEDULE_HEADING_ID} className="min-w-0">
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle asChild>
-            <h2 id={MEMBER_SCHEDULE_HEADING_ID}>{t('rasporedOsobe.title')}</h2>
+            <h2 id={MEMBER_SCHEDULE_HEADING_ID}>{personal ? t('mojTurnus.turnus.title') : t('rasporedOsobe.title')}</h2>
           </CardTitle>
           <Button
             ref={source.opener}
@@ -121,18 +166,20 @@ export function MemberScheduleSourceCard({ edit }: { readonly edit: MemberEdit }
             disabled={facts === null || source.pending}
             onClick={source.openForm}
           >
-            {t('rasporedOsobe.change')}
+            {personal ? (unset ? t('mojTurnus.turnus.set') : t('mojTurnus.turnus.change')) : t('rasporedOsobe.change')}
           </Button>
         </CardHeader>
         <CardContent className="grid gap-3">
           {facts === null ? (
-            <p className="text-sm text-muted-foreground">{t('rasporedOsobe.unknown')}</p>
+            <p className="text-sm text-muted-foreground">{personal ? t('mojTurnus.turnus.unknown') : t('rasporedOsobe.unknown')}</p>
           ) : (
-            <p className="text-sm">{t('rasporedOsobe.now', { fact: factText(facts.current, source.typeName) })}</p>
+            <p className="text-sm">
+              {unset ? t('mojTurnus.turnus.none') : t('rasporedOsobe.now', { fact: factText(facts.current, source.typeName, personal) })}
+            </p>
           )}
           {scheduled === null || scheduled.effectiveFrom === null ? null : (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 text-sm">{t('rasporedOsobe.scheduled', { fact: factText(scheduled, source.typeName) })}</p>
+              <p className="min-w-0 text-sm">{t('rasporedOsobe.scheduled', { fact: factText(scheduled, source.typeName, personal) })}</p>
               <Button
                 ref={source.cancelOpener}
                 className="h-11 aria-disabled:opacity-50"
@@ -153,11 +200,15 @@ export function MemberScheduleSourceCard({ edit }: { readonly edit: MemberEdit }
           )}
           {source.saved === null || dialogsOpen ? null : (
             <p role="status" className="text-sm text-muted-foreground">
-              {source.saved === CHANGE_SET ? t('rasporedOsobe.savedSet') : t('rasporedOsobe.savedCancel')}
+              {source.saved !== CHANGE_SET
+                ? t('rasporedOsobe.savedCancel')
+                : personal
+                  ? t('mojTurnus.turnus.saved')
+                  : t('rasporedOsobe.savedSet')}
             </p>
           )}
           {dialogsOpen || source.refusal === null ? null : (
-            <Notice role="alert">{t(scheduleSourceRefusalMessageKey(source.refusal))}</Notice>
+            <Notice role="alert">{refusalText(source.refusal, source.personal)}</Notice>
           )}
           {dialogsOpen || !source.unchecked ? null : <Notice role="alert">{t('rasporedOsobe.error.unchecked')}</Notice>}
         </CardContent>
@@ -203,7 +254,9 @@ function ScheduleSourceForm({ source }: { readonly source: MemberScheduleSource 
       {source.formOpen ? (
         <>
           <DialogHeader closeLabel={t('rasporedOsobe.close')} onClose={source.closeForm}>
-            <DialogTitle id={MEMBER_SCHEDULE_DIALOG_HEADING_ID}>{t('rasporedOsobe.title')}</DialogTitle>
+            <DialogTitle id={MEMBER_SCHEDULE_DIALOG_HEADING_ID}>
+              {source.personal ? t('mojTurnus.turnus.title') : t('rasporedOsobe.title')}
+            </DialogTitle>
           </DialogHeader>
           <form
             noValidate
@@ -222,16 +275,16 @@ function ScheduleSourceForm({ source }: { readonly source: MemberScheduleSource 
                 aria-labelledby={MEMBER_SCHEDULE_SOURCE_HEADING_ID}
                 value={draft.source}
                 onValueChange={(value) => {
-                  const chosen = SOURCES.find((one) => one === value);
+                  const chosen = source.sources.find((one) => one === value);
                   if (chosen !== undefined) source.setSource(chosen);
                 }}
                 disabled={pending}
               >
-                {SOURCES.map((one) => (
+                {source.sources.map((one) => (
                   <RadioRow key={one} value={one}>
                     <span className="grid gap-0.5">
-                      <span className="font-medium">{t(scheduleSourceMessageKey(one))}</span>
-                      <span className="text-muted-foreground">{sourceHint(one)}</span>
+                      <span className="font-medium">{sourceName(one, source.personal)}</span>
+                      <span className="text-muted-foreground">{sourceHint(one, source.personal)}</span>
                     </span>
                   </RadioRow>
                 ))}
@@ -258,7 +311,7 @@ function ScheduleSourceForm({ source }: { readonly source: MemberScheduleSource 
             {draft.source === SCHEDULE_SOURCE_PERSONAL ? <PatternFields source={source} /> : null}
             {source.refusal === null ? null : (
               <Notice id={MEMBER_SCHEDULE_ERROR_ID} role="alert">
-                {t(scheduleSourceRefusalMessageKey(source.refusal))}
+                {refusalText(source.refusal, source.personal)}
               </Notice>
             )}
             {source.unchecked ? <Notice role="alert">{t('rasporedOsobe.error.unchecked')}</Notice> : null}
@@ -388,6 +441,12 @@ function PatternFields({ source }: { readonly source: MemberScheduleSource }): R
               source.setStartStep(Number(event.currentTarget.value));
             }}
           >
+            {/* STORY 22.3 (FR-97, P-5): on *Moj turnus* the person chooses the day; nothing is chosen for them. */}
+            {source.personal ? (
+              <option value={String(NO_START_STEP)} disabled>
+                {t('rasporedOsobe.choose')}
+              </option>
+            ) : null}
             {sequence.map((shiftTypeId, day) => (
               // A day of the cycle is its place in it.
               <option key={day} value={String(day)}>
@@ -396,7 +455,7 @@ function PatternFields({ source }: { readonly source: MemberScheduleSource }): R
             ))}
           </Select>
           <p id={MEMBER_SCHEDULE_START_HINT_ID} className="text-sm text-muted-foreground">
-            {t('rasporedOsobe.startHint')}
+            {source.personal ? t('mojTurnus.turnus.startHint') : t('rasporedOsobe.startHint')}
           </p>
         </div>
       )}
@@ -427,7 +486,7 @@ function ScheduleSourcePreview({ source }: { readonly source: MemberScheduleSour
                 ? t('rasporedOsobe.preview.ledeCancel', { date: shownDate(changeFromOf(checked.change)) })
                 : t('rasporedOsobe.preview.ledeSet', {
                     date: shownDate(changeFromOf(checked.change)),
-                    source: t(scheduleSourceMessageKey(checked.change.resolved.version.source)),
+                    source: sourceName(checked.change.resolved.version.source, source.personal),
                   })}
             </DialogDescription>
           </DialogHeader>
@@ -435,6 +494,7 @@ function ScheduleSourcePreview({ source }: { readonly source: MemberScheduleSour
             <p className="text-sm text-muted-foreground">
               {t('rasporedOsobe.preview.window', { from: shownDate(checked.window.from), to: shownDate(checked.window.to) })}
             </p>
+            {source.fourWeeks === null ? null : <FourWeeks days={source.fourWeeks} typeName={source.typeName} />}
             <ManualPreviewBody preview={checked.preview} />
             <ShortStaffedBlock report={checked.shortStaffed} />
           </div>
@@ -490,5 +550,52 @@ function ScheduleSourceErasures({ source }: { readonly source: MemberScheduleSou
         void source.confirmErasures(shown);
       }}
     />
+  );
+}
+
+/**
+ * STORY 22.3 (UX-DR88): the person's first four weeks under the change, in
+ * *Što se mijenja*, before *Spremi*: a week to a row, each day its shift's
+ * name, *slobodan dan* or *bez smjene*, a single day marked as one. Derived by the
+ * domain (`fourWeeksOf`), as *Kalendar* will draw it.
+ */
+function FourWeeks({ days, typeName }: { readonly days: readonly PreviewDay[]; readonly typeName: (id: string) => string }): ReactNode {
+  const headingId = useId();
+  const weeks: PreviewDay[][] = [];
+
+  days.forEach((day, index) => {
+    if (index % 7 === 0) weeks.push([]);
+    weeks.at(-1)?.push(day);
+  });
+
+  return (
+    <section aria-labelledby={headingId} className="grid min-w-0 gap-2">
+      <h3 id={headingId} className="text-sm font-medium">
+        {t('mojTurnus.turnus.fourWeeks')}
+      </h3>
+      <ol className="grid min-w-0 gap-2">
+        {weeks.map((week) => (
+          <li key={week[0]?.date} className="min-w-0">
+            <ol className="grid min-w-0 grid-cols-2 gap-1 text-sm sm:grid-cols-4 lg:grid-cols-7">
+              {week.map((day) => (
+                <li key={day.date} className="min-w-0 rounded-md border px-2 py-1">
+                  <span className="block text-xs text-muted-foreground tabular-nums">
+                    {t('mojTurnus.turnus.day', { weekday: formatIsoWeekdayShortName(day.date) ?? NO_TEXT, date: formatIsoDayMonth(day.date) ?? day.date })}
+                  </span>
+                  <span className="block break-words font-medium">
+                    {day.kind === PREVIEW_NONE
+                      ? t('mojTurnus.turnus.dayNone')
+                      : day.kind === PREVIEW_OFF
+                        ? t('mojTurnus.turnus.dayOff')
+                        : typeName(day.shiftTypeId)}
+                  </span>
+                  {day.assigned ? <span className="block text-xs text-muted-foreground">{t('mojTurnus.turnus.dayAssigned')}</span> : null}
+                </li>
+              ))}
+            </ol>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

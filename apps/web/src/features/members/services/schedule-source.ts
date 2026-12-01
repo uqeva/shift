@@ -2,7 +2,9 @@ import {
   SCHEDULE_SOURCE_MANUAL,
   SCHEDULE_SOURCE_PERSONAL,
   SCHEDULE_SOURCE_TEAM,
+  PERSONAL_ASSIGNMENT_OFF,
   checkScheduleVersions,
+  memberScheduleOfMonth,
   scheduleSourceOn,
   type RotationStep,
   type ScheduleSource,
@@ -33,7 +35,8 @@ import {
   type ShortStaffedReport,
   type StaffingWindow,
 } from '@/features/staffing/services/short-staffed';
-import { isIsoDate } from '@/lib/i18n/format';
+import { memberScheduleInputOf } from '@/features/calendar/utils/month';
+import { isIsoDate, nextIsoDate } from '@/lib/i18n/format';
 
 /**
  * *RASPORED OSOBE* (story 21.10; R15, AD-26, AD-5 as amended 2026-11-25;
@@ -259,6 +262,16 @@ export const EMPTY_SCHEDULE_DRAFT: ScheduleSourceDraft = {
   rows: [EMPTY_PATTERN_ROW],
   startStep: 0,
 };
+
+/**
+ * STORY 22.3 (FR-97, P-5): *Početni korak* not chosen yet. *Moj turnus*'s
+ * dialog starts here, so the person picks which day of the pattern *Vrijedi
+ * od* is; {@link scheduleSourceRefusalOf} refuses it as {@link SOURCE_BAD_START}.
+ */
+export const NO_START_STEP = -1;
+
+/** STORY 22.3: *Moj turnus*'s opening draft — the card's, with no start step chosen. */
+export const PERSONAL_EMPTY_SCHEDULE_DRAFT: ScheduleSourceDraft = { ...EMPTY_SCHEDULE_DRAFT, startStep: NO_START_STEP };
 
 /** No *Vrijedi od* yet. */
 export const SOURCE_UNCHOSEN = 'unchosen';
@@ -487,6 +500,74 @@ export function scheduleChangeAppliedOf(calendar: CalendarSnapshot, change: Sche
     members: calendar.members.map((candidate) => (candidate.id === member.id ? changed : candidate)),
     viewer: calendar.viewer.memberId === member.id ? { ...calendar.viewer, scheduleVersions: changed.scheduleVersions } : calendar.viewer,
   };
+}
+
+// ------------------------------------------------------------ four weeks
+
+/** STORY 22.3 (UX-DR88): how many days *Moj turnus*'s preview shows. */
+export const FOUR_WEEKS_DAYS = 28;
+
+/** What a day of the four-week preview holds. */
+export const PREVIEW_SHIFT = 'shift';
+export const PREVIEW_OFF = 'off';
+export const PREVIEW_NONE = 'none';
+
+/** One day of the four weeks: its shift type (a personal assignment's on top, R14), a day off, or nothing. */
+export type PreviewDay =
+  | { readonly date: string; readonly kind: typeof PREVIEW_SHIFT; readonly shiftTypeId: string; readonly assigned: boolean }
+  | { readonly date: string; readonly kind: typeof PREVIEW_OFF; readonly assigned: true }
+  | { readonly date: string; readonly kind: typeof PREVIEW_NONE; readonly assigned: false };
+
+/**
+ * STORY 22.3 (UX-DR88, AD-24 as amended): the person's first four weeks under
+ * `change`, from its date — the calendar with the change applied
+ * ({@link scheduleChangeAppliedOf}) through the domain's own day
+ * (`memberScheduleOfMonth`), so the preview is what *Kalendar* will draw: a
+ * single day held on a date (R14) shows over the turnus. A day is its personal
+ * assignment's type or *slobodno*, else its first shift's type, else nothing;
+ * an inactive day is nothing.
+ *
+ * @throws RangeError when the change cannot be applied or a day not derived.
+ */
+export function fourWeeksOf(calendar: CalendarSnapshot, change: ScheduleSourceChange): readonly PreviewDay[] {
+  const after = scheduleChangeAppliedOf(calendar, change);
+  const member = after.members.find((candidate) => candidate.id === change.memberId);
+
+  if (member === undefined) throw new RangeError(`member ${change.memberId} is not in the snapshot`);
+
+  const dates: string[] = [changeFromOf(change)];
+
+  while (dates.length < FOUR_WEEKS_DAYS) {
+    const last = dates.at(-1) ?? changeFromOf(change);
+    const next = nextIsoDate(last);
+
+    if (next === null) throw new RangeError(`the date ${last} has no next day`);
+    dates.push(next);
+  }
+
+  const input = memberScheduleInputOf(after, { memberId: member.id, memberships: member.memberships, statuses: member.statuses });
+  const months = [...new Set(dates.map((date) => date.slice(0, 7)))];
+  const days = new Map(months.flatMap((month) => memberScheduleOfMonth(input, month)).map((day) => [day.date, day]));
+
+  return dates.map((date): PreviewDay => {
+    const day = days.get(date);
+
+    if (day === undefined) throw new RangeError(`the date ${date} was not derived`);
+
+    const assignment = day.personalAssignment;
+
+    if (assignment !== undefined && day.active) {
+      if (assignment.kind === PERSONAL_ASSIGNMENT_OFF || assignment.shiftTypeId === null) return { date, kind: PREVIEW_OFF, assigned: true };
+
+      return { date, kind: PREVIEW_SHIFT, shiftTypeId: assignment.shiftTypeId, assigned: true };
+    }
+
+    const shift = day.active ? day.shifts.find((candidate) => candidate.shiftTypeId !== null) : undefined;
+
+    return shift === undefined || shift.shiftTypeId === null
+      ? { date, kind: PREVIEW_NONE, assigned: false }
+      : { date, kind: PREVIEW_SHIFT, shiftTypeId: shift.shiftTypeId, assigned: false };
+  });
 }
 
 // ---------------------------------------------------------------- check

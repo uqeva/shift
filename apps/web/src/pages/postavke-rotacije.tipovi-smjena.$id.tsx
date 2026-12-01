@@ -1,10 +1,11 @@
 import { createRoute } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Notice } from '@/components/ui/notice';
 import { t } from '@/lib/i18n';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireRotationSettings } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 import { PostavkeRotacijeScreen } from '@/pages/postavke-rotacije';
 import { ShiftTypeEditBody } from '@/features/shift-types/components/shift-type-edit-body';
@@ -54,17 +55,22 @@ import { keepFocusOnAlert } from '@/utils/retry-focus';
 export function PostavkeRotacijeTipSmjeneScreen() {
   const { id } = postavkeRotacijeTipSmjeneRoute.useParams();
 
-  return <ShiftTypeScreen key={id} id={id} />;
+  return <ShiftTypeEditOver key={id} id={id} list={<PostavkeRotacijeScreen />} />;
 }
 
-function ShiftTypeScreen({ id }: { readonly id: string }) {
+/**
+ * One type's editor as a dialog over `list`, the page it was opened from
+ * (story 22.3: *Postavke rotacije*, or *Moj turnus* for a personal account,
+ * `/moj-turnus/smjene/$id`). Closing it navigates back to that list.
+ */
+export function ShiftTypeEditOver({ id, list }: { readonly id: string; readonly list: ReactNode }) {
   const screen = useShiftTypeEdit(id);
   const { close, form, readRefusal, refusal, saved, confirmation } = screen;
 
   return (
     <>
       {/* THE LIST, behind the dialog: the type is edited where it is listed. */}
-      <PostavkeRotacijeScreen />
+      {list}
       <Dialog
         open={true}
         onOpenChange={(open) => {
@@ -113,7 +119,7 @@ function ShiftTypeScreen({ id }: { readonly id: string }) {
 export const postavkeRotacijeTipSmjeneRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/postavke-rotacije/tipovi-smjena/$id',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard; STORY 22.3: a personal account is sent to *Moj turnus* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireRotationSettings,
   component: PostavkeRotacijeTipSmjeneScreen,
 });

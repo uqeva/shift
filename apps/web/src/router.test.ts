@@ -20,10 +20,12 @@ import {
   adminGuard,
   requireAdmin,
   requireOrganizationAdmin,
+  requireRotationSettings,
   withholdFromPersonal,
 } from '@/features/navigation/services/admin-guard';
 import { routeAccountMode, type AccountMode } from '@/features/navigation/services/account-mode';
 import { MojTurnusScreen, mojTurnusRoute } from '@/pages/moj-turnus';
+import { MojTurnusSmjenaScreen, mojTurnusSmjenaRoute } from '@/pages/moj-turnus.smjene.$id';
 import {
   MEMBER_ROLES,
   MEMBER_ROLE_REFUSED,
@@ -466,6 +468,13 @@ const LEVEL_GUARDED_ROUTES = [
   { id: '/_app/rucni-raspored', path: '/rucni-raspored', route: rucniRasporedRoute, component: RucniRasporedScreen },
   // STORY 22.2: *Moj turnus*, a personal account's own shifts, admin-only.
   { id: '/_app/moj-turnus', path: '/moj-turnus', route: mojTurnusRoute, component: MojTurnusScreen },
+  // STORY 22.3: one of its shift types, the dialog over *Moj turnus*, admin-only.
+  {
+    id: '/_app/moj-turnus/smjene/$id',
+    path: '/moj-turnus/smjene/$id',
+    route: mojTurnusSmjenaRoute,
+    component: MojTurnusSmjenaScreen,
+  },
   // STORY 21.26: *Timovi i raspored*, a destination admin-only, a copy of the same guard.
   {
     id: '/_app/timovi-i-raspored',
@@ -551,6 +560,8 @@ describe('the shell route tree', () => {
       '/_app/ljudi/smjene/$id',
       // STORY 22.2. *Moj turnus*, a personal account's own shifts.
       '/_app/moj-turnus',
+      // STORY 22.3. One of its shift types, edited over it.
+      '/_app/moj-turnus/smjene/$id',
       // STORY 10.3. The person's own notification settings, for every role,
       // reached from a fixed row in *Više* and the profile menu only.
       '/_app/obavijesti',
@@ -639,6 +650,8 @@ describe('the shell route tree', () => {
         search?: Record<string, unknown>;
         role?: (options?: unknown) => Promise<unknown>;
         params?: Record<string, string>;
+        /** STORY 22.3: the account's kind, as the router context reads it. */
+        mode?: AccountMode;
       } = {},
     ): Promise<unknown> {
       const guard = (route.options as { beforeLoad?: Guard }).beforeLoad;
@@ -651,6 +664,7 @@ describe('the shell route tree', () => {
               isKnownPath: KNOWN_PATH,
               currentMemberRole: extra.role ?? ADMIN_ROLE,
               ...(extra.endLocalSession === undefined ? {} : { endLocalSession: extra.endLocalSession }),
+              ...(extra.mode === undefined ? {} : { currentAccountMode: () => Promise.resolve(extra.mode) }),
             },
             search: extra.search ?? {},
             params: extra.params ?? {},
@@ -699,6 +713,18 @@ describe('the shell route tree', () => {
         }),
       ).toEqual({ to: '/prijava' });
       expect(ended).toEqual(['local']);
+    });
+
+    it('sends a personal account to Moj turnus, never to steps 2–7, and keeps a carried target (story 22.3, AD-24 as amended)', async () => {
+      expect(await outcomeOf(postavljanjeRoute, claimed, { mode: 'personal' })).toEqual({ to: '/moj-turnus' });
+      expect(await outcomeOf(postavljanjeRoute, claimed, { mode: 'organization' })).toEqual({
+        to: '/postavljanje/$step',
+        params: { step: 'satni-pojasi' },
+      });
+      expect(await outcomeOf(postavljanjeRoute, claimed, { mode: 'personal', role: MEMBER_ROLE })).toEqual({ to: '/danas' });
+      expect(await outcomeOf(postavljanjeRoute, claimed, { mode: 'personal', search: { povratak: '/kalendar' } })).toEqual({
+        href: '/kalendar',
+      });
     });
 
     it('sends a claimed session to the carried return target, validated (story 19.3, D7)', async () => {
@@ -2762,8 +2788,9 @@ describe('/ljudi decides its content by permission level, and the admin screens 
       // STORY 9.4: one leave request's decision screen. FIFTEEN SINCE STORY
       // 12.4: one swap's decision screen. SIXTEEN SINCE STORY 14.2: the change history.
       // SEVENTEEN SINCE STORY 21.4: *Ručni raspored*. EIGHTEEN SINCE STORY 21.26:
-      // *Timovi i raspored*. NINETEEN SINCE STORY 22.2: *Moj turnus*.
-      expect(LEVEL_GUARDED_ROUTES).toHaveLength(19);
+      // *Timovi i raspored*. NINETEEN SINCE STORY 22.2: *Moj turnus*. TWENTY
+      // SINCE STORY 22.3: one of its shift types (`/moj-turnus/smjene/$id`).
+      expect(LEVEL_GUARDED_ROUTES).toHaveLength(20);
       for (const { path, route } of LEVEL_GUARDED_ROUTES) {
         expect(
           (route.options as { beforeLoad?: unknown }).beforeLoad,
@@ -2976,6 +3003,11 @@ describe('/ljudi decides its content by permission level, and the admin screens 
           expect(registered, `${path} carries no guard`).toBeTypeOf('function');
           expect(registered, `${path} carries the plain guard and lets an admin onto no screen`).not.toBe(
             requireAdmin,
+          );
+        } else if (path === '/postavke-rotacije' || path === '/postavke-rotacije/tipovi-smjena/$id') {
+          // STORY 22.3: the shared admin guard, then a personal account sent to *Moj turnus*, as one function.
+          expect(registered, `${path} carries a guard of its own rather than requireRotationSettings`).toBe(
+            requireRotationSettings,
           );
         } else if (ORGANIZATION_ADMIN_PATHS.includes(path)) {
           // STORY 22.2: the shared admin guard, then the one personal guard, as one registered function.
@@ -3439,5 +3471,57 @@ describe('a personal account is sent from an organization\'s routes to Danas, by
 
   it('binds the shipped account-mode reader into the router context, by identity', () => {
     expect((router.options.context as { currentAccountMode?: unknown }).currentAccountMode).toBe(routeAccountMode);
+  });
+});
+
+describe('a personal account\'s shift types are Moj turnus\'s, at one URL (story 22.3, the /postavke-rotacije deferral)', () => {
+  const ADMIN = (): Promise<MemberRoleOutcome> => Promise.resolve({ ok: true, role: 'admin' });
+  const mode = (answer: AccountMode) => () => Promise.resolve(answer);
+
+  async function run(route: { readonly options: unknown }, params: Record<string, string>, answer: AccountMode | undefined): Promise<unknown> {
+    const beforeLoad = (route.options as { beforeLoad?: (options: unknown) => Promise<unknown> }).beforeLoad;
+
+    if (beforeLoad === undefined) throw new Error('no guard');
+
+    try {
+      await beforeLoad({
+        context: { currentMemberRole: ADMIN, ...(answer === undefined ? {} : { currentAccountMode: mode(answer) }) },
+        params,
+        location: { href: '/', search: {} },
+        cause: 'enter',
+      });
+
+      return undefined;
+    } catch (thrown) {
+      return thrown;
+    }
+  }
+
+  it('sends a personal account from Postavke rotacije to Moj turnus, replacing the entry', async () => {
+    const thrown = await run(postavkeRotacijeRoute, {}, 'personal');
+
+    expect(isRedirect(thrown)).toBe(true);
+    expect((thrown as { options: { to?: string; replace?: boolean } }).options).toMatchObject({ to: '/moj-turnus', replace: true });
+  });
+
+  it('sends a personal account from a shift type\'s editor to its own, over Moj turnus', async () => {
+    const thrown = await run(postavkeRotacijeTipSmjeneRoute, { id: 'type-1' }, 'personal');
+
+    expect(isRedirect(thrown)).toBe(true);
+    expect((thrown as { options: { to?: string; params?: unknown; replace?: boolean } }).options).toMatchObject({
+      to: '/moj-turnus/smjene/$id',
+      params: { id: 'type-1' },
+      replace: true,
+    });
+  });
+
+  it('admits an organization, and a mode that cannot be read', async () => {
+    expect(await run(postavkeRotacijeRoute, {}, 'organization')).toBeUndefined();
+    expect(await run(postavkeRotacijeTipSmjeneRoute, { id: 'type-1' }, 'organization')).toBeUndefined();
+    expect(await run(postavkeRotacijeRoute, {}, undefined)).toBeUndefined();
+  });
+
+  it('keeps the personal editor under the shared admin guard', () => {
+    expect((mojTurnusSmjenaRoute.options as { beforeLoad?: unknown }).beforeLoad).toBe(requireAdmin);
   });
 });

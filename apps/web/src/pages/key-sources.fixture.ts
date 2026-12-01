@@ -25,6 +25,8 @@ import {
   POVIJEST_PROMJENA,
   RUCNI_RASPORED,
   RUCNI_RASPORED_KEYS,
+  MOJ_TURNUS,
+  SINGLE_DAY_KEYS,
   TIMOVI_I_RASPORED,
   TIMOVI_I_RASPORED_KEYS,
   LEAVE_REQUEST,
@@ -690,7 +692,9 @@ export const KEY_SOURCES = [
     file: SHIFT_TYPE_LIST,
     keys: translationKeys,
     // STORY 19.4: the kind's Odaberi and the empty state's two lines.
-    strings: 34,
+    // 31 SINCE STORY 22.3: *Moj turnus* left the set for its own (its title and lede), and the
+    // section's heading is written once, handed to the table as its label.
+    strings: 31,
   },
   {
     // On one type: the facts a row says (as on the list), the name and Save,
@@ -725,7 +729,8 @@ export const KEY_SOURCES = [
     // STORY 19.4: no kind chosen (O3).
     // 0076: a name carrying a control character
     // (`rotation.shiftTypes.error.nameControl`).
-    strings: 24,
+    // STORY 22.3: a name repeated in the several-at-once form.
+    strings: 25,
   },
   {
     // STORY 2.3b. THIRTY-SIX on the builder since the renegotiation — the
@@ -1357,6 +1362,18 @@ export const KEY_SOURCES = [
     strings: 26,
   },
   {
+    // STORY 22.3 (UX-DR88): *Moj turnus*'s own pieces — the page's lede, the list's heading and opener, the
+    // saved line and *Gotovo → Kalendar*; the several-at-once form's heading, lede, a row's legend, its
+    // labels, its removal, the added row, the partial save and *Spremi smjene*; *Pojedinačni dani*'s card,
+    // form, *Što se mijenja* and erasure save.
+    name: 'the Moj turnus destination',
+    file: MOJ_TURNUS,
+    keys: translationKeys,
+    strings: 42,
+  },
+  // STORY 22.3: *Pojedinačni dani*'s five refusals, off `singleDayRefusalMessageKey`.
+  { name: 'the single day rules', file: SINGLE_DAY_KEYS, keys: messageKeyUnions, strings: 5 },
+  {
     // STORY 14.3: the PDF's words — the title (the caption), the header's
     // organization, period, three filter lines (each set or `sve`), summary,
     // generation time and the begins statement off `historyBeginsMessageKey`;
@@ -1597,7 +1614,9 @@ export const KEY_SOURCES = [
     file: ONBOARDING,
     keys: translationKeys,
     // 78 SINCE REVIEW 1: the frame's unavailable line and retry, step 5's unavailable line and its retry.
-    strings: 78,
+    // 91 SINCE STORY 22.3: *Upiši svoj turnus* — its title, lede, list label and two lines, the link,
+    // *Sakrij*, and its dialog (title, body, refusal, the two cancels and the confirm).
+    strings: 91,
   },
   { name: 'the setup steps', file: ONBOARDING_STEP_KEYS, keys: messageKeyUnions, strings: 7 },
   // Three states, two prerequisites, step 7's four counts and its two left lines (review 1).
@@ -2076,7 +2095,12 @@ export const KEY_SOURCES = [
     // 301 SINCE STORY 21.11: *Sezona* — the status card's button and its name, the saved line and the
     // erased count, and the dialog (heading, close, lede, *Sezona od*, *Sezona do*, the hint, *Sprema se:*,
     // the closed requests, the unchecked alert, *Odustani*, *Spremi sezonu*, and the erasure dialog's save).
-    strings: 301,
+    // 316 SINCE STORY 22.3: *Moj turnus*'s card over the same hook — its title (twice: the card's and the
+    // dialog's), *Postavi turnus*, *Promijeni turnus*, the unset line, the two sources and their hints, the
+    // start hint, and the four weeks (heading, a day, none, off, a single day). 320 SINCE ITS OWN WORDS:
+    // *Turnus se učitava.*, *Turnus je spremljen.* and the two refusals said to the person. 321 SINCE
+    // ITS REVIEW: *Početni korak*'s *Odaberi*, nothing chosen for the person.
+    strings: 321,
   },
   {
     // THIRTEEN on the member write path's rules: eleven `ljudi.form.error.*`

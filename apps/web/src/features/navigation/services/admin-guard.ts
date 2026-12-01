@@ -126,3 +126,36 @@ export const requireOrganizationAdmin = async (options: RoleGuardOptions): Promi
   await requireAdmin(options);
   await withholdFromPersonal(options);
 };
+
+/** The shift type a route's params name (`$id`), or `null` on the list. */
+function typeIdOf(params: unknown): string | null {
+  if (typeof params !== 'object' || params === null) return null;
+
+  const id = (params as Readonly<Record<string, unknown>>)['id'];
+
+  return typeof id === 'string' && id !== '' ? id : null;
+}
+
+/**
+ * STORY 22.3 (the `/postavke-rotacije` deferral of 22.2): *Postavke rotacije*
+ * and its shift type editor are an organization's. A personal account's shift
+ * types are *Moj turnus*'s, so it is sent there — the list to `/moj-turnus`,
+ * one type to `/moj-turnus/smjene/$id` — replacing the entry: one URL for one
+ * page. The shared admin guard first; a mode that cannot be read admits, as
+ * {@link withholdFromPersonal} does. Registered by identity on both routes.
+ */
+export const requireRotationSettings = async (options: RoleGuardOptions): Promise<void> => {
+  await requireAdmin(options);
+
+  const read = options.context.currentAccountMode;
+
+  if (read === undefined || (await read()) !== ACCOUNT_PERSONAL) return;
+
+  // Read structurally: naming `params` in the options' type would widen every
+  // route's own params as TanStack infers them.
+  const id = typeIdOf((options as { readonly params?: unknown }).params);
+
+  if (id !== null) throw redirect({ to: '/moj-turnus/smjene/$id', params: { id }, replace: true });
+
+  throw redirect({ to: '/moj-turnus', replace: true });
+};

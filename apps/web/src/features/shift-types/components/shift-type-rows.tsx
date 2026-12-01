@@ -10,6 +10,7 @@ import {
   shiftTypeDurationOf,
 } from '@/features/shift-types/components/shift-type-cells';
 import type { ShiftTypeDisplayRow } from '@/features/shift-types/services/list';
+import { useShiftTypeEditRoute } from '@/features/shift-types/hooks/use-shift-type-edit-route';
 import { t } from '@/lib/i18n';
 
 /**
@@ -41,6 +42,8 @@ export function ShiftTypeRows({
 
 /** One type as a stacked row. */
 function ShiftTypeRow({ row }: { readonly row: ShiftTypeDisplayRow }): ReactNode {
+  // STORY 22.3: *Moj turnus* edits its types on its own route.
+  const editRoute = useShiftTypeEditRoute();
   const duration = shiftTypeDurationOf(row);
 
   return (
@@ -80,7 +83,7 @@ function ShiftTypeRow({ row }: { readonly row: ShiftTypeDisplayRow }): ReactNode
       </div>
       {row.type.archived ? null : (
         <Button asChild variant="ghost" className="h-11 w-11 shrink-0 px-0">
-          <Link to="/postavke-rotacije/tipovi-smjena/$id" params={{ id: row.type.id }}>
+          <Link to={editRoute} params={{ id: row.type.id }}>
             <PencilSimple aria-hidden />
             <span className="sr-only">{t('rotation.shiftTypes.edit', { name: row.type.name })}</span>
           </Link>

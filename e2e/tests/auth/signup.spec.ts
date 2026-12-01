@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 
 import type { LoginPage } from '../../pages/login.page.ts';
+import { addDays } from '../../utils/dates.ts';
 import { removeSignupAccount as removeSignup } from '../../utils/database-helper.ts';
 import { fill, hr, plural } from '../../utils/i18n.ts';
 import { expect, test } from '../../utils/custom-fixtures.ts';
@@ -180,15 +181,16 @@ test('a mailed signup link sets the password, and step 1 founds a personal accou
     await loginPage.fillSetup();
     await loginPage.setupSubmit.click();
 
-    // ORGANIZATION_CREATED: refreshed, claimed, and on *Danas* (story 22.1,
-    // AD-24 as amended: a personal account is not sent to steps 2-7). STORY
-    // 22.2: the organization's setup card is withheld (22.3 adds its own), and
-    // steps 2-7 send a personal account back to *Danas*.
-    await expect(page).toHaveURL('/danas');
-    await expect(loginPage.heading(hr.nav.danas)).toBeVisible();
+    // ORGANIZATION_CREATED: refreshed, claimed, and on *Moj turnus* (story
+    // 22.3, AD-24 as amended: a personal account is not sent to steps 2-7).
+    await expect(page).toHaveURL('/moj-turnus');
+    await expect(loginPage.heading(hr.nav.mojTurnus)).toBeVisible();
+    // STORY 22.2: the organization's setup card is withheld on *Danas*; STORY
+    // 22.3: its own, *Upiši svoj turnus*, stands there instead.
+    await page.goto('/danas');
     await expect(loginPage.onboardingCardTitle(plural(hr.onboarding.card.title, 5))).toHaveCount(0);
-    // No card at all, whatever its count: its *Sakrij* is never drawn.
-    await expect(loginPage.onboardingHideButton).toHaveCount(0);
+    await expect(loginPage.heading(hr.onboarding.personal.title)).toBeVisible();
+    // Steps 2-7 send a personal account back to *Danas*.
     await page.goto('/postavljanje/satni-pojasi');
     await expect(page).toHaveURL('/danas');
     await expect(loginPage.heading(hr.nav.danas)).toBeVisible();
@@ -206,7 +208,8 @@ test('a personal account sees only its own app, and is sent to Danas from an org
     await signUpAndConfirm(page, loginPage, address);
     await loginPage.fillSetup();
     await loginPage.setupSubmit.click();
-    await expect(page).toHaveURL('/danas');
+    // STORY 22.3: founding lands on *Moj turnus*.
+    await expect(page).toHaveURL('/moj-turnus');
 
     // Its six destinations, by data (AD-29), and none of an organization's.
     for (const name of [hr.nav.danas, hr.nav.kalendar, hr.nav.sati, hr.nav.godisnji, hr.nav.mojTurnus, hr.nav.postavke]) {
@@ -242,6 +245,109 @@ test('a personal account sees only its own app, and is sent to Danas from an org
     await expect(loginPage.heading(hr.nav.postavke)).toBeVisible();
     await page.goto('/moj-turnus');
     await expect(loginPage.heading(hr.nav.mojTurnus)).toBeVisible();
+  } finally {
+    await removeSignup(address);
+  }
+});
+
+test('a personal account sets up its own shifts, turnus and a single day on Moj turnus (story 22.3)', async ({ page, loginPage }) => {
+  // A signup, a founding, three forms with their checks and saves, and five
+  // page loads: past the default 30 s, as 22.2's personal case is.
+  test.slow();
+  const address = `e2e-turnus-${randomUUID()}@example.com`;
+  const { mojTurnus, rasporedOsobe, rotation } = hr;
+  // Two days ahead by UTC: on or after the organization's today in any zone.
+  const from = addDays(new Date().toISOString().slice(0, 10), 2);
+  try {
+    await signUpAndConfirm(page, loginPage, address);
+    await loginPage.fillSetup();
+    await loginPage.setupSubmit.click();
+    await expect(page).toHaveURL('/moj-turnus');
+
+    // The three blocks, in order (UX-DR88), and *Gotovo → Kalendar*.
+    const headings = loginPage.main.getByRole('heading', { level: 2 });
+    await expect(headings).toHaveText([mojTurnus.types.title, mojTurnus.turnus.title, mojTurnus.day.title]);
+    await expect(loginPage.linkNamed(mojTurnus.done)).toHaveAttribute('href', '/kalendar');
+
+    // *Moje smjene*: several in one form, every row empty, no kind chosen (FR-97, P-5).
+    await loginPage.buttonNamed(mojTurnus.types.open).click();
+    const types = loginPage.dialog(mojTurnus.types.heading);
+    const first = types.getByRole('group', { name: fill(mojTurnus.types.row, { position: '1' }) });
+    await expect(first.getByLabel(rotation.shiftTypes.name)).toHaveValue('');
+    await expect(first.getByLabel(rotation.shiftTypes.kind)).toHaveValue('');
+    await expect(first.getByLabel(rotation.shiftTypes.start)).toHaveCount(0);
+    await first.getByLabel(rotation.shiftTypes.name).fill('Jutarnja');
+    await first.getByLabel(rotation.shiftTypes.kind).selectOption({ label: rotation.shiftTypes.working });
+    await first.getByLabel(rotation.shiftTypes.start).fill('06:00');
+    await first.getByLabel(rotation.shiftTypes.end).fill('14:00');
+    await types.getByRole('button', { name: mojTurnus.types.addRow, exact: true }).click();
+    const second = types.getByRole('group', { name: fill(mojTurnus.types.row, { position: '2' }) });
+    await expect(second.getByLabel(rotation.shiftTypes.name)).toHaveValue('');
+    await second.getByLabel(rotation.shiftTypes.name).fill('Odmor');
+    await second.getByLabel(rotation.shiftTypes.kind).selectOption({ label: rotation.shiftTypes.nonworking });
+    await types.getByRole('button', { name: mojTurnus.types.save, exact: true }).click();
+    await expect(types).toHaveCount(0);
+    await expect(loginPage.statusWith(plural(mojTurnus.types.saved, 2))).toBeVisible();
+
+    // A type is edited in its dialog over *Moj turnus*, at its own URL, and closes back to it.
+    await loginPage.linkNamed(fill(rotation.shiftTypes.edit, { name: 'Jutarnja' })).click();
+    await expect(page).toHaveURL(/\/moj-turnus\/smjene\//);
+    await loginPage.dialog().getByRole('button', { name: rotation.shiftTypes.close, exact: true }).click();
+    await expect(page).toHaveURL('/moj-turnus');
+
+    // *Danas* still asks for the turnus.
+    await page.goto('/danas');
+    await expect(loginPage.text(hr.onboarding.personal.turnusLeft)).toBeVisible();
+    await expect(loginPage.text(hr.onboarding.personal.shiftTypesLeft)).toHaveCount(0);
+    await loginPage.linkNamed(hr.onboarding.personal.open).click();
+    await expect(page).toHaveURL('/moj-turnus');
+
+    // *Turnus*: own pattern from a date, *Vrijedi od* empty until chosen, never a team's.
+    await loginPage.buttonNamed(mojTurnus.turnus.set).click();
+    const turnus = loginPage.dialog(mojTurnus.turnus.title);
+    await expect(turnus.getByLabel(rasporedOsobe.from)).toHaveValue('');
+    await expect(turnus.getByRole('radio', { name: new RegExp(rasporedOsobe.source.team) })).toHaveCount(0);
+    await expect(turnus.getByRole('radio', { name: new RegExp(mojTurnus.turnus.source.personal) })).toBeChecked();
+    await turnus.getByLabel(rasporedOsobe.from).fill(from);
+    await turnus.getByLabel(rasporedOsobe.pattern).selectOption({ label: rasporedOsobe.newPattern });
+    await turnus.getByLabel(fill(rasporedOsobe.stepType, { position: '1' })).selectOption({ label: 'Jutarnja' });
+    await turnus.getByLabel(fill(rasporedOsobe.stepCount, { position: '1' })).fill('2');
+    await turnus.getByRole('button', { name: rasporedOsobe.addStep, exact: true }).click();
+    await turnus.getByLabel(fill(rasporedOsobe.stepType, { position: '2' })).selectOption({ label: 'Odmor' });
+    await turnus.getByLabel(fill(rasporedOsobe.stepCount, { position: '2' })).fill('2');
+    // Which day of the pattern *Vrijedi od* is: the person's choice, none made for them.
+    await expect(turnus.getByLabel(rasporedOsobe.start)).toHaveValue('-1');
+    await turnus.getByLabel(rasporedOsobe.start).selectOption({ label: fill(rasporedOsobe.startOption, { day: '1', name: 'Jutarnja' }) });
+    await turnus.getByRole('button', { name: rasporedOsobe.next, exact: true }).click();
+
+    // *Što se mijenja*: the first four weeks before anything is saved.
+    const preview = loginPage.dialog(rasporedOsobe.preview.title);
+    const weeks = preview.getByRole('region', { name: mojTurnus.turnus.fourWeeks });
+    await expect(weeks).toBeVisible();
+    await expect(weeks.getByText('Jutarnja', { exact: true })).toHaveCount(14);
+    await preview.getByRole('button', { name: rasporedOsobe.preview.save, exact: true }).click();
+    await expect(loginPage.statusWith(mojTurnus.turnus.saved)).toBeVisible();
+
+    // Both facts exist: the card is gone from *Danas*.
+    await page.goto('/danas');
+    await expect(loginPage.heading(hr.nav.danas)).toBeVisible();
+    await expect(loginPage.heading(hr.onboarding.personal.title)).toHaveCount(0);
+
+    // *Pojedinačni dani*: one date to a day off, nothing chosen for the person first.
+    await page.goto('/moj-turnus');
+    await loginPage.buttonNamed(mojTurnus.day.open).click();
+    const day = loginPage.dialog(mojTurnus.day.title);
+    await expect(day.getByLabel(mojTurnus.day.date)).toHaveValue('');
+    await expect(day.getByLabel(mojTurnus.day.value)).toHaveValue('');
+    await day.getByLabel(mojTurnus.day.date).fill(from);
+    await day.getByLabel(mojTurnus.day.value).selectOption({ label: mojTurnus.day.off });
+    await day.getByRole('button', { name: mojTurnus.day.next, exact: true }).click();
+    await loginPage.dialog(rasporedOsobe.preview.title).getByRole('button', { name: rasporedOsobe.preview.save, exact: true }).click();
+    await expect(loginPage.statusWith(mojTurnus.day.saved)).toBeVisible();
+
+    // One URL for one page: *Postavke rotacije* sends a personal account to *Moj turnus*.
+    await page.goto('/postavke-rotacije');
+    await expect(page).toHaveURL('/moj-turnus');
   } finally {
     await removeSignup(address);
   }
