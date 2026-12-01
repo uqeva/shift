@@ -83,6 +83,9 @@ export function renderEnvFiles(status, remindInvokeSecret = freshInvokeSecret())
       // Story 22.2 (P-7): the contact line's address, a reserved placeholder
       // locally; a deployed build reads the environment's variable only.
       'VITE_CONTACT_EMAIL=kontakt@example.invalid',
+      // Story 22.5 (O2): the legal pages' origin, a reserved placeholder
+      // locally; a deployed build reads the environment's variable only.
+      'VITE_LEGAL_BASE_URL=https://example.invalid',
       '',
     ].join('\n'),
     functions: [

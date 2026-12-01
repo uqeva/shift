@@ -13,6 +13,8 @@ import { normalizeOrigins } from '../scripts/ci/origins.mjs';
 import {
   CONTACT_EMAIL,
   contactEmailProblem,
+  legalBaseProblem,
+  legalBaseProblems,
   describe as describeProblems,
   missing,
   parseRequirements,
@@ -39,6 +41,8 @@ import { LOCAL_APP_ORIGIN, LOCAL_VAPID_PUBLIC_KEY, freshInvokeSecret, renderEnvF
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 /** Story 22.2: a contact address on no reserved domain, for require-config's production rule. */
 const CONTACT = 'kontakt@primjer.hr';
+/** Story 22.5: a legal base that is not a reserved name; a shape, not a real page. */
+const LEGAL_BASE = 'https://primjer.hr';
 const configToml = readFileSync(join(repoRoot, 'supabase', 'config.toml'), 'utf8');
 const scratch = mkdtempSync(join(tmpdir(), 'shift-ci-scripts-'));
 
@@ -254,7 +258,9 @@ describe('write-local-env: the E2E env files from supabase status', () => {
       'VITE_SUPABASE_URL=http://127.0.0.1:54321\nVITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_local\n' +
         `VITE_VAPID_PUBLIC_KEY=${LOCAL_VAPID_PUBLIC_KEY}\nVITE_SIGNUP_ENABLED=true\n` +
         // Story 22.2 (P-7): a reserved placeholder, never a deployed address.
-        'VITE_CONTACT_EMAIL=kontakt@example.invalid\n',
+        'VITE_CONTACT_EMAIL=kontakt@example.invalid\n' +
+        // Story 22.5 (O2): the legal pages' origin, a reserved placeholder too.
+        'VITE_LEGAL_BASE_URL=https://example.invalid\n',
     );
     // Story 10.4: a public key's shape (65 bytes, unpadded base64url), never a private one's.
     expect(LOCAL_VAPID_PUBLIC_KEY).toMatch(/^[A-Za-z0-9_-]{87}$/);
@@ -492,8 +498,43 @@ describe('require-config: a deploy names what it is missing', () => {
       run('require-config.mjs', ['--environment', 'staging', 'var:SUPABASE_PROJECT_REF'], {
         SUPABASE_PROJECT_REF: 'x',
         VITE_SIGNUP_ENABLED: 'true',
+        VITE_LEGAL_BASE_URL: LEGAL_BASE,
       }).status,
     ).toBe(0);
+  });
+
+  it('refuses an open signup door without a valid VITE_LEGAL_BASE_URL, in every environment (story 22.5, O2)', () => {
+    for (const open of ['true', '1', 'False']) {
+      expect(legalBaseProblems({ VITE_SIGNUP_ENABLED: open }).map(({ name, reason }) => `${name} ${reason}`)).toEqual([
+        'VITE_LEGAL_BASE_URL is not set, and VITE_SIGNUP_ENABLED opens the signup door',
+      ]);
+      expect(legalBaseProblems({ VITE_SIGNUP_ENABLED: open, VITE_LEGAL_BASE_URL: LEGAL_BASE })).toEqual([]);
+    }
+    // A closed door needs none, but a value that is set is checked anyway.
+    for (const closed of [undefined, '', 'false']) expect(legalBaseProblems({ VITE_SIGNUP_ENABLED: closed })).toEqual([]);
+    expect(legalBaseProblems({ VITE_LEGAL_BASE_URL: 'https://example.invalid' })).toHaveLength(1);
+    expect(legalBaseProblems({ VITE_SIGNUP_ENABLED: 'true', VITE_LEGAL_BASE_URL: ` ${LEGAL_BASE}` })[0]?.reason).toBe(
+      'has leading or trailing whitespace',
+    );
+    expect(legalBaseProblem(LEGAL_BASE)).toBeNull();
+    expect(legalBaseProblem(`${LEGAL_BASE}/`)).toBeNull();
+    for (const bad of ['http://primjer.hr', 'https://primjer.hr/uvjeti', 'https://primjer.hr/?x', 'https://u@primjer.hr', 'primjer.hr', 'https://example.invalid', 'https://www.example.com', 'https://staging.test', 'https://localhost']) {
+      expect(legalBaseProblem(bad), bad).not.toBeNull();
+    }
+
+    for (const environment of ['staging', 'production']) {
+      const args = ['--environment', environment, 'var:SUPABASE_PROJECT_REF'];
+      const refused = run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_SIGNUP_ENABLED: 'true', VITE_CONTACT_EMAIL: CONTACT });
+      expect(refused.status, environment).toBe(1);
+      expect(refused.stdout).toContain(`::error title=Refused variable::VITE_LEGAL_BASE_URL is not set, and VITE_SIGNUP_ENABLED opens the signup door for "${environment}"`);
+      const placeholder = run('require-config.mjs', args, {
+        SUPABASE_PROJECT_REF: 'x',
+        VITE_CONTACT_EMAIL: CONTACT,
+        VITE_LEGAL_BASE_URL: 'https://example.invalid',
+      });
+      expect(placeholder.status, environment).toBe(1);
+      expect(placeholder.stdout).not.toContain('example.invalid');
+    }
   });
 
   it('requires a real VITE_CONTACT_EMAIL for production, and never for staging (story 22.2, AD-29, P-7)', () => {

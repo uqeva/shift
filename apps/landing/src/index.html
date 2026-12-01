@@ -4,6 +4,11 @@
   script, no inline handler, no `style` attribute and no origin but the build
   inputs: `build.ts` fills each `{{…}}` (HTML-escaped) and keeps the signup
   block only when LANDING_SIGNUP_URL is set. test/landing.test.ts holds it.
+  STORY 22.5. The signup block holds the two doors (*Besplatno za sebe* to
+  LANDING_SIGNUP_URL, *Za tvrtke: javi se* to the contact section) and the
+  free line; the nosignup block, drawn only while LANDING_SIGNUP_URL is unset,
+  is the page as it was. The footer links the two legal pages and carries
+  LANDING_PROVIDER_LINE.
   STORY 21.28. The title, description, robots, canonical, Open Graph and
   Twitter tags come from build.ts (PAGE_TITLE, PAGE_DESCRIPTION,
   LANDING_INDEXABLE, LANDING_CANONICAL_URL), and the one
@@ -65,9 +70,11 @@
         <nav class="nav" aria-label="Glavna navigacija">
           <a class="button button-quiet" href="{{APP_URL}}">Prijava</a>
           <!-- signup -->
-          <a class="button button-quiet" href="{{SIGNUP_URL}}">Registriraj se</a>
+          <a class="button button-ink" href="{{SIGNUP_URL}}">Besplatno za sebe</a>
           <!-- /signup -->
+          <!-- nosignup -->
           <a class="button button-ink" href="#kontakt">Javi se</a>
+          <!-- /nosignup -->
         </nav>
       </div>
     </header>
@@ -81,10 +88,23 @@
             Smjenko slaže turnus, vodi zamjene, godišnje odmore i sate, a svatko svoj raspored vidi na mobitelu.
             Bez tablica koje kruže e-poštom i bez fotografija rasporeda u grupi.
           </p>
+          <!-- signup -->
+          <p class="actions">
+            <a class="button button-ink" href="{{SIGNUP_URL}}">Besplatno za sebe</a>
+            <a class="button button-card" href="#kontakt">Za tvrtke: javi se</a>
+          </p>
+          <p class="free-line">
+            Osobni račun je besplatan, za jednu osobu: upišete svoj turnus, raspored vidite u kalendaru i na mobitelu,
+            dodate ga u kalendar telefona, dobivate podsjetnike prije smjene i vidite svoje sate. Tvrtke i organizacije
+            postavljamo zajedno s vama.
+          </p>
+          <!-- /signup -->
+          <!-- nosignup -->
           <p class="actions">
             <a class="button button-ink" href="#kontakt">Javi se</a>
             <a class="button button-card" href="{{APP_URL}}">Prijava</a>
           </p>
+          <!-- /nosignup -->
         </div>
 
         <figure class="preview" aria-hidden="true">
@@ -211,6 +231,11 @@
         Ova stranica ne postavlja kolačiće, nema analitiku ni alate za praćenje i ne učitava ništa s tuđih
         poslužitelja. Adresu e-pošte s kojom nam pišete koristimo samo da vam odgovorimo.
       </p>
+      <nav class="footer-nav" aria-label="Pravne informacije">
+        <a href="/uvjeti-koristenja">Uvjeti korištenja</a>
+        <a href="/privatnost">Privatnost</a>
+      </nav>
+      <p class="provider">{{PROVIDER_LINE}}</p>
       <p>© Smjenko</p>
     </footer>
   </body>

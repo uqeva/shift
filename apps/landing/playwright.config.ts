@@ -9,7 +9,8 @@ import { defineConfig, devices } from '@playwright/test';
  *   LANDING_BASE_URL=http://127.0.0.1:<port> pnpm exec playwright test -c apps/landing/playwright.config.ts
  *
  * `LANDING_SCREENSHOT_DIR`, when set, receives a full-page screenshot per width
- * and theme. No webServer, no global setup, no database.
+ * and theme. `LANDING_EXPECT_SIGNUP` (`0` or `1`, story 22.5) says whether the
+ * build has its signup doors, so the check asserts it. No webServer, no global setup, no database.
  */
 export default defineConfig({
   testDir: './check',

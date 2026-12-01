@@ -2951,6 +2951,14 @@
       "body": "Ne registriraj se. Korisničko ime i lozinku dobivaš od svog administratora."
     },
     "business": "Za tvrtke i organizacije: javi nam se.",
+    "legal": {
+      "accept": "Registracijom prihvaćaš",
+      "terms": "Uvjete korištenja",
+      "privacyLead": "; kako postupamo s tvojim podacima piše u",
+      "privacy": "Izjavi o privatnosti",
+      "end": ".",
+      "newTab": "(otvara se u novoj kartici)"
+    },
     "form": {
       "email": "E-mail",
       "emailHint": "Na ovu adresu šaljemo poveznicu za potvrdu.",

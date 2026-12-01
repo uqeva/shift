@@ -597,6 +597,122 @@ main {
   font-weight: 600;
 }
 
+/* Story 22.5: the two legal pages, each a 44 px target, and the provider line. */
+.footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.footer-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.provider {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- free line */
+
+/* Story 22.5: what a personal account gives, under the two doors. */
+.free-line {
+  max-width: 36rem;
+  color: var(--muted-foreground);
+}
+
+/* ---------------------------------------------------------------- legal pages */
+
+/* Story 22.5: the founder's terms and privacy notice, rendered from Markdown
+ * at build (markdown.ts). Prose on the page, one card wide; tables wrap their
+ * words rather than scroll, so nothing scrolls sideways at 320 px. */
+.legal {
+  max-width: 48rem;
+  gap: 1rem;
+  padding: 2.5rem 0 1rem;
+  overflow-wrap: break-word;
+}
+
+.legal h1 {
+  font-size: clamp(1.75rem, 1.3rem + 2vw, 2.5rem);
+}
+
+.legal h2 {
+  margin-top: 1rem;
+  font-size: 1.375rem;
+}
+
+.legal h3,
+.legal h4 {
+  margin-top: 0.5rem;
+  font-size: 1.125rem;
+}
+
+.legal h1,
+.legal h2,
+.legal h3,
+.legal h4 {
+  margin-bottom: 0;
+  line-height: 1.25;
+}
+
+.legal ul,
+.legal ol {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.legal a {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.legal code {
+  font-family: inherit;
+  font-weight: 600;
+}
+
+.legal hr {
+  width: 100%;
+  margin: 0.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.legal table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border-radius: var(--radius);
+  background-color: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--elevation-sh);
+  font-size: 0.9375rem;
+}
+
+.legal th,
+.legal td {
+  padding: 0.625rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.legal tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.legal th {
+  font-weight: 600;
+}
+
 /* ---------------------------------------------------------------- widths */
 
 /* The phone first: below 400 px the header keeps the mark, Prijava and the
@@ -665,7 +781,8 @@ main {
   .button,
   .card,
   .step,
-  .preview-card {
+  .preview-card,
+  .legal table {
     border: 1px solid CanvasText;
   }
 

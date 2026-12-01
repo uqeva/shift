@@ -3,16 +3,17 @@
 # service worker, its own strict policy.
 #
 # Build from the repository root, after `apps/landing` is built
-# (`pnpm --filter @shift/landing build`, or `build:production` with the three
-# LANDING_* inputs set; CI's `landing-image` job builds with placeholders and
-# pushes nothing):
+# (`pnpm --filter @shift/landing build`, or `build:production` with the
+# LANDING_* inputs set, story 22.5's legal texts included; CI's
+# `landing-image` job builds with placeholders and pushes nothing):
 #
 #   docker build -f deploy/landing/Dockerfile -t shift-landing:<sha> .
 #
 # The base is shift-web's: nginx-unprivileged's stable line on Alpine (uid 101,
 # listens on 8080, pid and temp paths in /tmp), pinned by tag AND the same
 # index digest. The image holds the built page, its stylesheet, fonts and
-# icons, and its two config files: no source, no key, no address.
+# icons, the two legal pages rendered at build (story 22.5), and its two
+# config files: no source, no key, no Markdown.
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 
 USER root
@@ -37,6 +38,8 @@ RUN test -f /usr/share/nginx/html/_server/www-redirect.conf \
 # Writes go to /tmp alone.
 RUN test -f /usr/share/nginx/html/index.html \
  && test -f /usr/share/nginx/html/404.html \
+ && test -f /usr/share/nginx/html/uvjeti-koristenja.html \
+ && test -f /usr/share/nginx/html/privatnost.html \
  && test -n "$(find /usr/share/nginx/html/assets -name 'styles-*.css')" \
  && test -n "$(find /usr/share/nginx/html/assets -name 'outfit-latin-wght-normal-*.woff2')" \
  && test -n "$(find /usr/share/nginx/html/assets -name 'outfit-latin-ext-wght-normal-*.woff2')" \

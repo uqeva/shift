@@ -248,7 +248,9 @@ jobs:
   # root and checks every answer's six headers, the routes, the 404s and the
   # caching; then the page runs on the runner's loopback and Chromium checks it
   # at 320 and 1280 px in both themes (axe, no third party, no cookie, no
-  # console error, no horizontal scroll, the first view under 150 kB).
+  # console error, no horizontal scroll, the first view under 150 kB). Story
+  # 22.5: the two legal pages, from the committed placeholder texts, are
+  # probed and checked the same way.
   # Building it per environment with real inputs and deploying it is not wired
   # yet (DEPLOY.md §9.14, `deferred-work.md`). No registry credential here.
   landing-image:
@@ -275,7 +277,7 @@ jobs:
       - uses: ./.github/actions/playwright
 
       # Twice: as built (signup closed), then rebuilt with a placeholder
-      # LANDING_SIGNUP_URL, so the header's four links at 320 px are checked
+      # LANDING_SIGNUP_URL, so the two doors (story 22.5) at 320 px are checked
       # too. Each image runs on the runner's loopback only; a container that
       # never answers fails the step with its log, and is removed either way.
       - name: Check the page in Chromium (signup closed, then open)
@@ -298,14 +300,15 @@ jobs:
             docker rm -f "$3" > /dev/null
             return "$status"
           }
-          check "shift-landing:ci-$GITHUB_SHA" 8088 shift-landing-check
+          # Story 22.5: each pass tells the check which page it must find.
+          LANDING_EXPECT_SIGNUP=0 check "shift-landing:ci-$GITHUB_SHA" 8088 shift-landing-check
           # Story 21.28: the second pass is also the indexable page (robots
           # index, a sitemap in robots.txt), probed as the first.
           LANDING_SIGNUP_URL=https://app.example.invalid/registracija LANDING_INDEXABLE=1 pnpm --filter @shift/landing build
-          grep -q 'Registriraj se' apps/landing/dist/index.html
+          grep -q 'Besplatno za sebe' apps/landing/dist/index.html
           docker build -f deploy/landing/Dockerfile -t "shift-landing:ci-signup-$GITHUB_SHA" .
           bash scripts/ci/probe-landing-image.sh "shift-landing:ci-signup-$GITHUB_SHA" apps/landing/dist
-          check "shift-landing:ci-signup-$GITHUB_SHA" 8089 shift-landing-check-signup
+          LANDING_EXPECT_SIGNUP=1 check "shift-landing:ci-signup-$GITHUB_SHA" 8089 shift-landing-check-signup
 
   test:
     name: Test (Vitest, local Supabase)
@@ -625,6 +628,8 @@ jobs:
           VITE_SIGNUP_ENABLED: ${{ vars.VITE_SIGNUP_ENABLED }}
           # Story 22.2 (P-7): required for production, a real address, by require-config itself.
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+          # Story 22.5 (O2): required wherever VITE_SIGNUP_ENABLED opens the door, by require-config itself.
+          VITE_LEGAL_BASE_URL: ${{ vars.VITE_LEGAL_BASE_URL }}
         run: >-
           node scripts/ci/require-config.mjs --environment staging
           var:APP_ORIGINS var:SUPABASE_API_URL:https-origin var:SUPABASE_PUBLISHABLE_KEY:publishable
@@ -659,6 +664,8 @@ jobs:
           signup-enabled: ${{ vars.VITE_SIGNUP_ENABLED }}
           # Story 22.2 (P-7): the contact line's address, the variable the check above read.
           contact-email: ${{ vars.VITE_CONTACT_EMAIL }}
+          # Story 22.5 (O2): the legal pages' origin, the variable the check above read.
+          legal-base-url: ${{ vars.VITE_LEGAL_BASE_URL }}
 
   # The SPA, the Supabase environment it was built with, Kong's one answer on
   # the signup route (story 19.1: `200 {}`, for a synthesized address Kong
@@ -750,6 +757,8 @@ jobs:
           VITE_SIGNUP_ENABLED: ${{ vars.VITE_SIGNUP_ENABLED }}
           # Story 22.2 (P-7): required for production, a real address, by require-config itself.
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+          # Story 22.5 (O2): required wherever VITE_SIGNUP_ENABLED opens the door, by require-config itself.
+          VITE_LEGAL_BASE_URL: ${{ vars.VITE_LEGAL_BASE_URL }}
         run: >-
           node scripts/ci/require-config.mjs --environment production
           var:APP_ORIGINS var:SUPABASE_API_URL:https-origin var:SUPABASE_PUBLISHABLE_KEY:publishable
@@ -788,6 +797,8 @@ jobs:
           signup-enabled: ${{ vars.VITE_SIGNUP_ENABLED }}
           # Story 22.2 (P-7): the contact line's address, the variable the check above read.
           contact-email: ${{ vars.VITE_CONTACT_EMAIL }}
+          # Story 22.5 (O2): the legal pages' origin, the variable the check above read.
+          legal-base-url: ${{ vars.VITE_LEGAL_BASE_URL }}
 
   # Anonymous: production has no smoke account, so nothing here signs in.
   smoke-production:

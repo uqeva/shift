@@ -1053,6 +1053,25 @@ describe('the pipeline deploys through Coolify (story 20.6)', () => {
     );
   });
 
+  it('builds with the legal base from the checked variable only, refusing an open door without it (story 22.5, O2)', () => {
+    const action = read('.github/actions/deploy/action.yml');
+    for (const job of ['deploy-staging', 'deploy-production']) {
+      const steps = pipeline.jobs[job]?.steps ?? [];
+      const check = steps.find((candidate) => candidate.name === 'Check configuration');
+      const deploy = steps.find((candidate) => candidate.name === 'Deploy') as
+        | { with?: Record<string, string> }
+        | undefined;
+      expect(check?.env?.['VITE_LEGAL_BASE_URL'], job).toBe('${{ vars.VITE_LEGAL_BASE_URL }}');
+      expect(deploy?.with?.['legal-base-url'], job).toBe(check?.env?.['VITE_LEGAL_BASE_URL']);
+    }
+    expect(action.match(/VITE_LEGAL_BASE_URL: /g)).toHaveLength(1);
+    expect(action).toContain('VITE_LEGAL_BASE_URL: ${{ inputs.legal-base-url }}');
+    expect(action).toMatch(
+      /if \[ -n "\$VITE_SIGNUP_ENABLED" \] && \[ "\$VITE_SIGNUP_ENABLED" != false \] && \[ -z "\$VITE_LEGAL_BASE_URL" \]; then\s+echo "::error title=Refused variable::VITE_SIGNUP_ENABLED is set without VITE_LEGAL_BASE_URL \(AD-28, O2\)"\s+exit 1/,
+    );
+    expect(read('DEPLOY.md')).toContain('`VITE_LEGAL_BASE_URL`');
+  });
+
   it('builds with the contact address from the checked variable only, required for production (story 22.2, P-7)', () => {
     const action = read('.github/actions/deploy/action.yml');
     for (const job of ['deploy-staging', 'deploy-production']) {

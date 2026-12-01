@@ -125,6 +125,11 @@ export class LoginPage extends BasePage {
     return this.page.getByRole('button', { name: hr.signup.recover.submit, exact: true });
   }
 
+  /** Story 22.5 (UX-DR89, O2): the sentence under the form that links the terms and the privacy notice. */
+  get signupLegal(): Locator {
+    return this.page.locator('#signup-legal');
+  }
+
   /** The Callout telling a member of an existing organization not to register. */
   get memberCallout(): Locator {
     return this.page.getByText(hr.signup.member.heading, { exact: true });
