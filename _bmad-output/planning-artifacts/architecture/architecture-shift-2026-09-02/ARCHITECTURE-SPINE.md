@@ -7,8 +7,8 @@ paradigm: 'Asserted-facts store with a pure derivation core — the database hol
 scope: 'The whole Shift platform: rotation engine, schedule projection, hours, leave, conflicts, tenancy, and the responsive web client.'
 status: final
 created: '2026-09-02'
-updated: '2026-11-25'
-binds: [CAP-1, CAP-2, CAP-3, CAP-4, CAP-5, CAP-6, CAP-7, CAP-8, CAP-9, CAP-10, CAP-11, CAP-12, CAP-13, CAP-14, CAP-15, CAP-16, CAP-17, CAP-18, CAP-19, CAP-20, CAP-21, CAP-22, CAP-23, CAP-24, CAP-25, CAP-26, CAP-27, CAP-28, CAP-29, CAP-30, CAP-31, CAP-32]
+updated: '2026-12-01'
+binds: [CAP-1, CAP-2, CAP-3, CAP-4, CAP-5, CAP-6, CAP-7, CAP-8, CAP-9, CAP-10, CAP-11, CAP-12, CAP-13, CAP-14, CAP-15, CAP-16, CAP-17, CAP-18, CAP-19, CAP-20, CAP-21, CAP-22, CAP-23, CAP-24, CAP-25, CAP-26, CAP-27, CAP-28, CAP-29, CAP-30, CAP-31, CAP-32, CAP-33]
 sources:
   - ../../../specs/spec-shift/SPEC.md
   - ../../../specs/spec-shift/engine-rules.md
@@ -594,6 +594,8 @@ The derivation lives in one pure package that cannot reach for data. The store e
   - **The SPA switch:** `require-config.mjs` refuses `VITE_SIGNUP_ENABLED` for production by a table in the script (`REFUSED_BY_ENVIRONMENT`), whatever the job's requirement list says; unset, empty or `false` passes.
   - **Locally,** the CLI's default templates and its mail catcher stay in place until 19.2 builds `/potvrda`, which the Croatian links open (deferred-work.md). The local hook and the open switch are as the rule states.
 
+- **Amended 2026-12-01 (Epic 22 planning, AD-29).** Opening production signup now opens **personal accounts only**. Section H of `SECURITY-REVIEW-EPIC-19.md` gains 5c (self-service founds only personal accounts, pinned by the scaffold test) and 5d (`VITE_CONTACT_EMAIL` and `VITE_LEGAL_BASE_URL` are set for production), and `require-config.mjs` refuses `VITE_SIGNUP_ENABLED` for any environment without `VITE_LEGAL_BASE_URL` (O2, story 22.5). The three switches, the hook, the limits and the order of H 6 are unchanged. `organizations_per_day` now counts personal accounts; production's values are 22.6's (P-12).
+
 ### AD-22 — Every auth answer that could name an address is one answer, made at the gateway
 
 - **Binds:** CAP-28; FR-99; NFR-29; Q28; D-S8 (ratified 2026-11-21)
@@ -690,6 +692,12 @@ The derivation lives in one pure package that cannot reach for data. The store e
   - The before-anything GraphQL refusal is AD-22's amendment of 19.3.
   - **Tests (narrowed, epic AC deviation):** the full `test/rls-isolation.test.ts` on a self-provisioned fixture is deferred to the D-S5 security review (checklist D6). 19.3 compares the self-provisioned and operator-provisioned organizations' non-empty tables (`test/provisioning.test.ts`) and sweeps every table with an `organization_id`, both directions against the pilot (`test/create-organization.test.ts`).
 
+- **Amended 2026-12-01 (Epic 22 planning, story 22.1; AD-29) — self-service founds only personal accounts.**
+  - **The signature** becomes `create_organization(p_admin_name, p_timezone, p_leave_year_start_month, p_leave_year_start_day, p_admin_leave_allowance_days)`. The same migration drops the eight-argument form, so PostgREST has one candidate. The name, the Kong route `rpc/create_organization` and its limits, the REST and GraphQL refusals of other spellings, the advisory lock, the attempt rows, the ceiling and step 2's caller checks are all unchanged, so the probe and the door need no change.
+  - **What it writes.** `personal = true`, always: no self-service call can found an organization that is not personal. The name is the trimmed person's name (the same `private.name_key` rules). `organization_type` is the RPC's constant for a personal account, pinned to its `hr.json` key by a root test, as `locale` is. The slug is generated under the lock, `o-` and twelve random `[a-z0-9]` characters, tried at most twenty times and otherwise `TRY_LATER`; no caller sends or sees it (an email identity signs in by address, AD-12). So `SLUG_UNAVAILABLE` is never answered by self-service any more, and the reserved-slug check is kept for the operator script.
+  - **Organizations are the operator's.** FR-2's provisioning script is the only way an organization that is not personal comes to exist, and `supabase/operator/convert-personal-account.sql` the only way a personal account becomes one (AD-29).
+  - **Unchanged:** `founded_by` (one founding per account), AD-25's housekeeping, the Founding Admin's rows, the answers' shape.
+
 ### AD-24 — Onboarding is a path over shipped surfaces, and it stores nothing it can derive
 
 - **Binds:** CAP-28; FR-96, FR-97; SM-C3; DI-8; UX-DR61
@@ -730,6 +738,12 @@ The derivation lives in one pure package that cannot reach for data. The store e
   - **The facts as read.** The rotation fact is the length of the rotation snapshot's unbounded `history` (every stored version); the members fact is the members list's length (any status). A read that is missing or failed counts as not done.
   - **The card's reads** (the five facts) run only once the organization snapshot says founded by signup (`founded_by` selected and mapped to a boolean; the uuid is never kept) and not dismissed, for an admin. The dismissal is one disjoint write shape of the organization's own update (`useOnboardingDismiss` in `features/organization`), audited by 0061 as the field `onboardingDismissed` (`Postavljanje sakriveno`). Migration `0074_onboarding_dismissed.sql`.
   - **O3 in the shared dialogs.** The shift type's kind starts at *Odaberi* (`SHIFT_TYPE_KIND_MISSING`), the rotation's *Vrijedi od* is shown empty until chosen (`ROTATION_EFFECTIVE_UNCHOSEN`, the last of the draft's refusals), and a new member's level and leave days start empty (`MEMBER_LEVEL_UNPICKED`, `MEMBER_ALLOWANCE_EMPTY`), everywhere.
+
+- **Amended 2026-12-01 (Epic 22 planning, story 22.3; AD-29) — the personal path.**
+  - `sessionDestination` and `/postavljanje` send a claimed session of a **personal** account to `/moj-turnus`, never to steps 2–7, whose guard sends a personal account to *Danas*. Founding a personal account navigates to `/moj-turnus`.
+  - `/moj-turnus` is a page that composes the shipped surfaces (shift types, `rotation_patterns`, the member's schedule source of 21.10 with source `PERSONAL`, the one-date personal assignment of 21.2) under their own keys and services. The several-at-once shift-type form calls the shipped shift-type insert once per row in one mutation; it is not a new write path.
+  - **Progress, personal.** Two facts: a working shift type that is not archived, and a schedule version of the person. `use-onboarding-progress` answers them for a personal account, and the *Danas* card reads *Upiši svoj turnus*. It is drawn when `personal` is true (not only when `founded_by` is set), not dismissed (`onboarding_dismissed`, unchanged), and a fact is missing. Nothing new is stored.
+  - **Nothing is pre-filled** holds unchanged (FR-97, SM-C3; P-5).
 
 ### AD-25 — Abandoned accounts are deleted by one job, and only the operator suspends
 
@@ -964,6 +978,29 @@ The derivation lives in one pure package that cannot reach for data. The store e
     - *Crawler files.* The image serves `robots.txt` (allow all, the sitemap at the canonical origin), `sitemap.xml` (the one page, `lastmod` the build's date) and a 1200x630 `og-image.png` drawn from the brand and committed, all `no-cache`.
     - *`www.` is redirected by the image, not Traefik.* The build generates the nginx lines from `LANDING_CANONICAL_URL`; the Dockerfile moves them out of the web root into the config. A `Host` starting with `www.` gets `301` to the canonical origin, path and query kept, with the six headers. Coolify lists both hostnames on the one application.
     - *`shift-web` is never indexed.* It sends `X-Robots-Tag: noindex, nofollow` on every answer (from `public/_headers`, as its other headers) and its page carries the same `meta robots`, so neither the app nor staging appears in search. This adds a header to `shift-web` and changes nothing else in it.
+
+- **Amended 2026-12-01 (Epic 22 planning, story 22.5) — two doors and the legal pages.**
+  - *The register button.* With `LANDING_SIGNUP_URL` set (after D-S5) the page shows *Besplatno za sebe* to it and *Za tvrtke: javi se* to the contact section; unset, neither shows. Signup opens personal accounts only (AD-29).
+  - *Two more build inputs, never committed:* the terms and the privacy notice, Croatian HTML fragments the founder supplies (they carry the provider identification and the data controller, so they stay out of this public repository, as the contact address does). The image serves them at `/uvjeti-koristenja` and `/privatnost` in the page's layout, headers and checks. A plain build uses a marked placeholder; `build:production` refuses a missing or placeholder fragment. The fragments are sanitized at build to the same rules as the page (no script, no `style` attribute, no inline handler, no origin but the inputs).
+  - *The SPA links them.* `VITE_LEGAL_BASE_URL` (the landing's canonical origin) gives `/registracija` its two links (O2). `require-config.mjs` refuses `VITE_SIGNUP_ENABLED` for an environment without it.
+
+### AD-29 — A personal account is an organization of one, and only signup makes one
+
+- **Binds:** CAP-33, CAP-28 (amended); PRD FR-117–FR-122; engine rule R17; quality-requirements Q29, Q32; decisions P-1 to P-13 (`sprint-change-proposal-2026-12-01-personal-accounts.md` §6)
+- **Prevents:**
+  - a second tenancy model for one person (a member with no organization, a "user calendar" beside the organization's), which would duplicate RLS, the claim, the projection and every surface;
+  - an app that is personal only because links are hidden, while the database still accepts a second member or a team from a crafted request;
+  - personal mode inferred from a member count, a role or a missing team, which an operator-provisioned organization of one would also match;
+  - a self-service path to a multi-person organization.
+- **Rule (Epic 22 planning, 2026-12-01).**
+  - **The model.** A personal account is an ordinary organization with `organizations.personal = true` and exactly one member, its Founding Admin (role `admin`). Everything else is shipped machinery unchanged: the claim (AD-10), RLS, the projection, the personal rotation (AD-26, source `PERSONAL`), personal assignments, holidays, leave, hours, the feed and reminders. A boolean, not a "plan": there is no billing, plan or trial (PRD non-goal), and the only other state is an organization.
+  - **Who writes the flag.** `create_organization` writes `true`, always (AD-23 as amended). The operator's provisioning writes `false` (the default). Only `supabase/operator/convert-personal-account.sql` turns `true` into `false`, by slug, leaving one organization history entry; nothing turns `false` into `true`. No session role holds UPDATE on the column; every member reads it in the organization snapshot.
+  - **What the database refuses.** In an organization with `personal = true`, a BEFORE INSERT trigger on `members` refuses any row but the Founding Admin's (the one `create_organization` writes under `shift.founding_account`), and one on `teams` refuses every row, each with `PERSONAL_ACCOUNT_SINGLE` (P0001, the code in `detail`). With no second member and no team, no loan, team rotation, swap partner or floater can exist. The triggers read `organizations`, not their own table, through a `private` SECURITY DEFINER predicate with `search_path = ''` (NO RLS POLICY READS ITS OWN TABLE). `admin-auth`'s `createUser` already deletes the auth account it created when the `members` insert fails; 22.1 proves that for this refusal.
+  - **The personal mode in the SPA is one fact.** `personal` from the organization snapshot decides it, through one function beside `sessionDestination`; no surface reads a count or a team to decide. Destinations carry it as data (`destinations.ts`, as roles are), and one route guard sends a personal account away from the hidden routes (*Za odluku*, *Ručni raspored*, *Ljudi*, *Timovi i raspored*, *Povijest promjena*, the swap and request routes, `/postavljanje/<korak>`). The guard is navigation, not a control; the control is the database refusal above and RLS.
+  - **Leave always wins (R17).** For a personal account, the domain reads every Conflict as resolved by Accept as Uncovered, by derivation: `personal` is an input of the collision readers, the hours and at-work readers, and AD-19's assembly (`member_schedule_inputs`) and both parity fixtures carry it. Nothing is stored (AD-1, AD-4). With `personal` false every derivation is byte-identical.
+  - **Texts.** A personal account's emails and reminders name no organization (the footer gives the reason alone, as an Auth email's does), and its feed names no team. The contact line *Za tvrtke i organizacije: javi nam se* is a `mailto:` to the build input `VITE_CONTACT_EMAIL`, refused for production by `require-config.mjs` when missing or a placeholder, never committed (as AD-28's `LANDING_CONTACT_EMAIL`); one value for the platform, not an organization setting.
+  - **Data protection.** A personal account holds one person's own data, entered by that person. The terms and privacy links precede production signup (O2, AD-28 as amended). Erasure on request is the operator's `supabase/operator/delete-personal-account.sql` (story 22.6): one transaction, personal organizations only, refusing any other; self-service deletion stays Deferred.
+  - **Tests.** A personal fixture organization runs the full `test/rls-isolation.test.ts` (D6, 22.6); the refusals and the operator scripts have DB cases; the provisioning inventories list the new column, predicate and triggers; a root test pins that `create_organization`'s body writes `personal = true` and takes no slug.
 
 ### Dependency direction
 
@@ -1239,6 +1276,7 @@ shift/
 | CAP-30 Job roles and floater cover | `job_roles` (21.12), `members.is_floater`, `floater_roles`, `domain/floaters` (21.13), cover by assignment (21.7, 21.14) | AD-4, AD-26 |
 | CAP-31 Organization holidays | `organization_holidays`, `teams.off_on_holidays` (21.16), `domain/holidays` (21.15), *Blagdani* (21.17), marks (21.18), holiday hours (21.19) | AD-2, AD-5, AD-7, AD-27 |
 | CAP-32 Public product page | `apps/landing`, `deploy/landing`, `shift-landing` (21.21) | AD-28 |
+| CAP-33 Personal account | `organizations.personal`, `create_organization` (personal), the refusal triggers, `destinations.ts` and the personal guard, `/moj-turnus`, `domain` R17, the landing's doors and legal pages (22.1–22.5) | AD-29, AD-21, AD-23, AD-24, AD-28 |
 
 ## Deferred
 
@@ -1272,9 +1310,10 @@ shift/
 - **Changing one's own sign-in address** (added 2026-11-21, Architect pass 2). An email identity keeps the address it signed up with. GoTrue's double confirmation guards a direct call, and no surface offers it. **Revisit when** a Founding Admin needs it: it is a GoTrue email change plus a `members.email` decision. AD-12's predicate is unaffected, because neither kind can become the other.
 - **Invitations by email** (added 2026-11-21, Architect pass 2). Members join through admin-issued credentials only (AD-24). **Revisit when** a customer asks: an invitation would be a third identity path and amends AD-12.
 - **Onboarding templates by Organization Type** (added 2026-11-21, Architect pass 2, from the v2 proposal). SM-C3 and DI-8 forbid them. **Revisit only** with a second-industry customer and an explicit SM-C3 review.
-- **Self-service deletion of an account or an organization** (added 2026-11-21, Architect pass 2). Only the operator deletes or suspends (AD-25). **Revisit when** an erasure request arrives; it then goes with "Change-history retention and redaction".
+- **Self-service deletion of an account or an organization** (added 2026-11-21, Architect pass 2). *Partly answered 2026-12-01 (AD-29): a personal account is erased on request by the operator's `delete-personal-account.sql` (story 22.6); self-service deletion stays deferred.* Only the operator deletes or suspends (AD-25). **Revisit when** an erasure request arrives; it then goes with "Change-history retention and redaction".
 - **Second factor for email identities** (added 2026-11-21, Architect pass 2). A Founding Admin's account is reachable from the internet with a password alone, as every account is today. **Revisit before** production opens, if the security review (D-S5) asks for it: GoTrue's TOTP needs no new provider.
 - **Two-way calendar sync** (added 2026-11-21, Architect pass 1, from the v2 proposal). The feed is read-only by design. **Revisit when** a customer asks to edit shifts from their calendar app, which would be a new write path under AD-9.
 - **A team position list beyond FR-18a** (added 2026-11-25, Epic 21 planning). A "Vod" is recorded as a job role (AD-26), which is organization data, so the fixed position list is unchanged. **Revisit with** *Organization-data rank and position lists* above.
 - **Holiday lists beyond Croatia, and holiday notifications** (added 2026-11-25, AD-27). `nationalHolidaysOf` knows `HR` only, as `hr` is the only locale, and adding a holiday notifies nobody. **Revisit when** a second country ships, or the pilot asks to be told.
 - **Two personal shifts on one date** (added 2026-11-25, AD-26). One live personal assignment per member and date. A second shift that day is a roster override onto a team's shift. **Revisit when** the pilot plans split days often.
+- **Self-service organizations, and inviting people into a personal account** (added 2026-12-01, AD-29). Founder decision 2026-12-01: organizations are created by the operator only, and a personal account holds one person. **Revisit when** the founder wants companies to sign up alone; that reopens AD-23's slug and type inputs, steps 2–7 for self-service, and the D-S3 ceilings.

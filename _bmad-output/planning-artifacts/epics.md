@@ -25,6 +25,8 @@ Epic 20 was added on 2026-11-20 by `sprint-change-proposal-2026-11-20-self-hosti
 
 Epic 21 was added on 2026-11-25 by `sprint-change-proposal-2026-11-25-pilot-readiness.md`, on the founder's approval of the first production pilot's scope and the founder's additions the same day. It covers personal scheduling (a manual grid, a pattern fill, personal rotations, seasons), job roles and floater cover, organization holidays, a minimum per team, a public product page and a label rename. Its requirements are CAP-29 to CAP-32, CAP-21 as amended, Q31 and UX-DR71 to UX-DR84 below, from PRD FR-102 to FR-116 and NFR-35, and engine rules R13 to R16. Production (20.9) stays after it.
 
+Epic 22 was added on 2026-12-01 by `sprint-change-proposal-2026-12-01-personal-accounts.md`, on the founder's decisions of that day: self-service signup creates only a free personal account (an organization of one, `organizations.personal`), which sees a personal app and sets up its own turnus; organizations are created only by the operator, and a personal user who wants one is told to get in touch. Its requirements are CAP-33, CAP-28 as amended, Q32 and UX-DR86 to UX-DR89 below, from PRD FR-117 to FR-122 and engine rule R17. **Production (20.9) comes right after it.**
+
 **Requirements basis:** the SPEC package is canonical. `prd.md` is a fully-absorbed source and is deliberately not an input — it retains a retired rotation table, a pre-narrowing FR-16, and pre-architecture conflict framing. The PRD **addendum** is an adopted companion and is an input, for the pilot seed configuration and the epic seed.
 
 ## Requirements Inventory
@@ -65,6 +67,7 @@ Capabilities from `SPEC.md`. Each is an independently reviewable slice; `engine-
 - **CAP-30** — Job roles and floater cover (added 2026-11-25; PRD FR-108 to FR-110). Job roles are organization data shown and filtered on, and read by no derivation. Floaters list the roles they may cover. An uncovered shift suggests the eligible floaters free that date, and a pick, or a whole leave at once, is Replace Member by assignment.
 - **CAP-31** — Organization holidays (added 2026-11-25; PRD FR-111 to FR-114). Holidays are organization data, entered or imported from the official Croatian list. Teams marked off on holidays work no shift on one, overrides and assignments still win, and holiday hours are reported as their own figure.
 - **CAP-32** — Public product page (added 2026-11-25; PRD FR-116, NFR-35). A static Croatian page at the domain's root, with no third party, cookie or tracker.
+- **CAP-33** — Personal account (added 2026-12-01, `sprint-change-proposal-2026-12-01-personal-accounts.md`; PRD FR-117 to FR-122; amends CAP-28). Self-service signup creates only a personal account: an organization of one, flagged `personal`, whose one member is its own admin. It sees a personal app (no teams, people, decisions, grid for others, swaps, loans or requests), sets up its own shift types and personal rotation, records its own leave (which always wins over its own shift, R17), and keeps the calendar, *Moj raspored*, the phone feed, reminders and hours. No session can add a member or a team to it. Organizations are created only by the operator; wherever a personal user would reach for team features, the app says *Za tvrtke i organizacije: javi nam se*. Free for one person, with no billing.
 
 ### NonFunctional Requirements
 
@@ -101,6 +104,7 @@ From `quality-requirements.md`.
 - **Q29** A self-provisioned organization passes the same isolation suite as an operator-provisioned one; an authenticated account with no organization reads and writes nothing (added 2026-11-20; NFR-30).
 - **Q30** Signup is rate-limited per address and per network, and the number of organizations created per day has a configured ceiling (added 2026-11-20; NFR-29).
 - **Q31** The public page loads no third-party resource, sets no cookie, runs no script and weighs under 150 kB in its first view (added 2026-11-25; NFR-35).
+- **Q32** A personal account holds exactly one member and no team, whatever a session sends: a second member, a team, a loan or a self-service organization is refused by the database, not only hidden by the app; and with no personal account present every derivation is byte-identical (added 2026-12-01; FR-117, FR-118).
 
 **Localization contract** (`localization.md`) applies to every surface: no hard-coded user-facing string (L1, merge-blocking per L2); adding a language changes no component and no business logic (L3); domain returns keys, codes and values only (L4); a missing key degrades visibly and safely (L5); one centralized locale-aware formatting layer (L6); Croatian's three plural forms — an `count === 1` check is a defect (L7); every date and time in the organization timezone (L8). Terminology is settled: `Smjena` = Team, `Tip smjene` = Shift Type, `Sve smjene (N)` carries a count.
 
@@ -246,6 +250,10 @@ From `DESIGN.md` (visual) and `EXPERIENCE.md` (behavioural). Both are binding an
 - **UX-DR83** *Kalendar kao papir* (story 21.25, founder request 2026-11-25). *Svi timovi* from 640 px reads like the paper roster: the dates of the month are the columns, the rows are first the teams (a turnus team its type per date, a team with no rotation `—` or its staffing groups) and then the people on a personal or manual schedule (active in the month and on no team with a rotation on any date they are active), grouped by job role by name with *Bez posla* last. A cell draws the type's letter in its fill, with the marks' rings, hatches and glyphs and the assigned pencil; its accessible name says the date, the team or person, the type, its times and every mark. A key of letters sits above the grid. Sticky date strip and name column, the page scrolls and the grid only sideways (UX-DR71), shared with *Ručni raspored*. A cell opens the day detail. The phone keeps the day list of every shown team. *Filtri* adds *Posao* (`?posao=`, *Ljudi*'s semantics), which narrows the people to the role and the teams to those someone holding it is on; *Ručni raspored*'s toolbar gets the same *Posao* filter.
 - **UX-DR84** *Timovi i raspored* (story 21.26, founder request 2026-11-26). One admin screen under *Postavke* where a team, a shift and a person are linked: a *Tipovi smjena* strip at the top (each type a chip with its times, and *Dodaj tip*); one card per active team with its members as chips (*Dodaj člana*: pick a person, then *Vrijedi od*; a chip's ✕ ends the membership from a date), its rotation as a strip of shift-type chips from today's step (*Uredi rotaciju* opens the rotation builder in a dialog), and its *Ne radi na blagdane* and *Najmanje ljudi* facts (*Uredi tim* opens the team dialog); and *Ljudi bez turnusa*, the active people on a personal rotation or manual only, grouped by job role with *Bez posla* last, each with their schedule's summary, *Raspored osobe* (the member page's dialog) and *Posao* editable inline. An empty organization sees *Prvi koraci* in order: types, team, people, rotation. Every change goes through the dialog and the write path it has elsewhere, *Što se mijenja* and the erasure check included. The page uses the compact toolbar (UX-DR82), the glass surfaces, 44 px targets and a phone layout of one column.
 - **UX-DR85** Emails look like *Smjenko* (story 21.27, founder request 2026-11-26). Every email the product sends, Auth or notification or reminder, has one layout: a 600 px table on a quiet background; a header with the *Smjenko* mark (a 96 px PNG drawn at 40, from the app origin, `alt` *Smjenko*) and the wordmark as text; a white card with a top accent line in the mark's blue, a heading, the message and one button (blue `#2a4fae`, the app's primary one step darker, white label, 44 px tall, table-based) with the link written out under it; and a footer in small type saying why the email came, naming the organization where there is one, and, for a notification or a reminder, linking to *Obavijesti* (an Auth email has no organization and no setting: its footer is the reason alone). Dark mode keeps it readable; no web font, no tracking, no third-party host. Every notification also has a plain-text part.
+- **UX-DR86** Signup is personal (story 22.1). `/registracija` says it creates *your own* free *Smjenko*, for one person, and does not join or create a company's organization; beside it *Za tvrtke i organizacije: javi nam se* (the contact address). Step 1 of `/postavljanje` becomes *Tvoji podaci*: your name, the timezone (proposed from the device, shown and confirmed), the leave year start and your leave days (required, empty, 0 allowed). No organization name, slug or type is asked.
+- **UX-DR87** The personal app (story 22.2). A personal account's navigation is *Danas*, *Kalendar*, *Sati*, *Godišnji* and, under *Postavke*, *Moj turnus* and *Postavke* (the organization page as one person's settings: timezone, leave year, hour bands, holidays). *Kalendar* is *Moj raspored* only. No surface shows a team, a colleague, *bez tima*, a swap, a loan, a request or *Za odluku*. Where a team feature would be, one quiet line: *Za tvrtke i organizacije: javi nam se* with the contact link, also at the foot of the sidebar and the *Više* sheet. Emails and reminders name no organization for a personal account.
+- **UX-DR88** *Upiši svoj turnus* (story 22.3). `/moj-turnus`: three blocks in order, each composed of the shipped surface. 1) *Moje smjene*: add several shift types in one form (name, from, to, working or not), nothing pre-filled. 2) *Moj turnus*: the repeating pattern from those types, *Vrijedi od* (a date, empty until chosen) and which step that date is, with a four-week preview. 3) *Pojedinačni dani*: change one date (a shift, a day off, or back to the turnus). Then *Gotovo → Kalendar*. While 1) or 2) is missing, *Danas* shows the card *Upiši svoj turnus* (dismissible).
+- **UX-DR89** The public page's two doors and the legal pages (story 22.5). The landing's register button reads *Besplatno za sebe* (to `LANDING_SIGNUP_URL`), beside it *Za tvrtke: javi se* (to the contact section); the footer links *Uvjeti korištenja* and *Privatnost*, served by the landing image from texts the founder supplies. `/registracija` links both under the form: *Registracijom prihvaćaš Uvjete korištenja; kako postupamo s tvojim podacima piše u Izjavi o privatnosti.*
 
 ### FR Coverage Map
 
@@ -285,6 +293,7 @@ Capabilities are the functional requirements (see basis note above). Every capab
 | CAP-30 Job roles and floater cover | Epic 21 | `job_roles`, floaters by role, cover by assignment |
 | CAP-31 Organization holidays | Epic 21 | holiday rule, `organization_holidays`, team flag, import, marks, holiday hours |
 | CAP-32 Public product page | Epic 21 | `apps/landing`, `shift-landing` |
+| CAP-33 Personal account | Epic 22 | `organizations.personal`, personal `create_organization`, the personal app, `/moj-turnus`, R17, the landing's two doors, the legal pages |
 
 **Non-functional allocation.** Q1–Q3 and Q6 land in Epic 1 and are re-asserted by every epic that adds a table. Q7–Q10 land in Epic 2 with the domain package and both fixtures, and each later epic extends the suite. Q11–Q12 land in Epic 3 with the first attributable writes. Q13–Q16 and Q21–Q23 are definition-of-done on every epic with a surface. Q17–Q18 are proven in Epic 3, Q19 in Epic 6, Q20 in Epic 1. The localization contract L1–L8 is definition-of-done everywhere. Added 2026-10-10: Q24 lands in Epic 8; Q25 in Epic 10; the amended Q5 in Epic 13 and the amended Q12 in Epic 14; Q2 is re-asserted by Epics 9 and 12, which add the first member-role domain writes (own requests only, never an administrative write). Added 2026-11-20: Q26 and Q27 land in Epic 16 (Q27 re-asserted by Epic 17); Q25 is re-asserted by Epic 17; Q28–Q30 land in Epic 19; Q2 is re-asserted by Epic 18 (loans are admin-only).
 
@@ -462,6 +471,14 @@ An admin plans day workers, cleaners, students and seasonal workers per person i
 **Capabilities covered:** CAP-29, CAP-30, CAP-31, CAP-32, CAP-21 (amended)
 **Standalone:** with no assignment, schedule version, holiday, team minimum or floater recorded, every derivation is byte-identical to before. Each story ships alone in the order given.
 **Implementation notes:** the source is `sprint-change-proposal-2026-11-25-pilot-readiness.md`; the spine's AD-26 to AD-28 and the amendments of AD-2, AD-4, AD-5, AD-11, AD-18, AD-19 and AD-20 are applied with it, as are engine rules R13 to R16. Founder decisions E-1 to E-8 were accepted at their recommended defaults on 2026-11-25 (E-6: *Timovi*), so no story waits on one. Production (20.9) stays after this epic.
+
+### Epic 22: One person keeps their own shifts, free (added 2026-12-01, sprint change)
+
+Anyone who works shifts signs up alone, enters their own turnus, and has their calendar, *Moj raspored*, the phone feed, reminders and hours, free. Signup creates only these personal accounts; organizations are the operator's, and the app says so where a personal user would reach for one.
+
+**Capabilities covered:** CAP-33, CAP-28 (amended)
+**Standalone:** operator-provisioned organizations (the demo departments and the pilot) keep everything; with no personal account present, every derivation and every surface is unchanged. Each story ships alone in the order given.
+**Implementation notes:** the source is `sprint-change-proposal-2026-12-01-personal-accounts.md`; the spine's AD-29 and the amendments of AD-21, AD-23, AD-24 and AD-28 are applied with it, as is engine rule R17. Founder decisions P-1 to P-13 (proposal §6) stand at their recommended defaults for planning. Production (20.9) follows this epic.
 
 ---
 
@@ -4234,3 +4251,207 @@ So that a department or a security company that searches "raspored smjena" or "t
 **Given** DEPLOY.md
 **When** this ships
 **Then** §9.14 says how the image is built with its inputs, how `www.` reaches the image and is redirected, and what the founder does for Search Console (the DNS TXT verification in Cloudflare and the sitemap submission), and no domain, host or address is committed
+
+---
+
+## Epic 22: One person keeps their own shifts, free
+
+A nurse on a twelve-hour turnus finds *Smjenko*, taps *Besplatno za sebe*, confirms her email and sets her password. She types her name, enters *Dnevna 7–19*, *Noćna 19–7* and *Slobodno*, sets the pattern D, N, S, S from next Monday, and sees her month. Her phone's calendar shows the shifts, a reminder comes the evening before, and when she records her annual leave the hours follow. She never sees a team, a colleague or a decision to make. When her ward wants it for everyone, the app tells her to get in touch.
+
+Added 2026-12-01 by `sprint-change-proposal-2026-12-01-personal-accounts.md`, on the founder's decisions of that day. **Production (20.9) comes right after this epic.** Opening production signup stays the D-S5 decision (`SECURITY-REVIEW-EPIC-19.md` section H, ending in the founder's go), and 22.6 makes it ready.
+
+**Capabilities:** CAP-33, CAP-28 (amended) · **Governed by:** AD-9, AD-10, AD-11, AD-13, AD-19, AD-21 to AD-24, AD-26, AD-28, and AD-29 (added 2026-12-01) · **Engine rules:** R17 (added), R6.3 (amended) · **Proves:** Q29, Q32, SM-5 · **UX:** UX-DR86 to UX-DR89 · **Decisions:** P-1 to P-13 (proposal §6; each story names its own), at their recommended defaults for planning
+
+**Planning status (2026-12-01):** every story is `backlog` in `sprint-status.yaml` until its spec is written by `bmad-create-story` when it starts. 22.1 to 22.4 build on each other in order. 22.5 touches `apps/landing` and one `/registracija` line, so it may run in parallel with 22.3 or 22.4 only if neither touches `hr.json` at the same time (HOT FILES ARE SEQUENTIAL). 22.6 is last. No story waits on a founder decision to be built; 22.5 waits on the founder's legal texts only to **publish**, as 21.21 waited on the contact address.
+
+**Rules for every story:**
+- Migrations are forward-only, numbered from the next free number at build time (0086 on main at planning).
+- A personal account is decided by one fact, `organizations.personal`, read from the organization snapshot; no surface infers it from a member count or a role (AD-29).
+- Operator-provisioned organizations see no change: every story proves its surfaces and figures unchanged for them, and with no personal account present every derivation is byte-identical over both fixtures.
+- No new write path: each personal surface composes the shipped surface's components, hooks and services (AD-24).
+- Copy lives in `hr.json`; nothing is pre-filled (FR-97, SM-C3, DI-8); no address, host or name is committed (the contact address and the legal texts are build inputs).
+- A story adding a grant, a route guard or an auth path gets a security pass in its review (epic 19 retro A8).
+- The DESIGN.md, EXPERIENCE.md and UX-DR lines a story changes are updated in the same change.
+
+### Story 22.1: Signing up makes a personal account
+
+As someone who works shifts,
+I want signing up to give me my own account, not a company's,
+So that I can keep my shifts without anyone setting up an organization.
+
+**Depends on:** epic 19 (19.1 to 19.5). **Blocked on:** nothing. Applies AD-29 and the AD-23 and AD-24 amendments of 2026-12-01. Decisions P-1, P-2, P-6, P-10.
+
+**Acceptance Criteria:**
+
+**Given** a migration
+**When** it is applied
+**Then** `organizations.personal boolean not null default false` exists, every existing organization reads `false`, no session role holds UPDATE on it (only the operator writes it, as `suspended`), and every member of an organization reads it through the organization snapshot
+
+**Given** `create_organization` replaced in the same migration (same name, same Kong route and limits, same lock, attempt rows, ceiling, GraphQL guard and caller checks, AD-23 as amended)
+**When** a verified email account with no membership calls it with its name, timezone, leave year start and leave days
+**Then** it founds an organization with `personal = true`, its name the trimmed person's name, its type the RPC's constant (pinned to `hr.json` by a root test), and a server-generated slug no caller chooses or sees, plus the Founding Admin exactly as today; the old eight-argument signature no longer exists, and no self-service call can found an organization that is not personal
+**And** the answers are `ORGANIZATION_CREATED`, `ORGANIZATION_NOT_CREATABLE`, `TRY_LATER` and the input refusals; `SLUG_UNAVAILABLE` is never answered, because no caller sends a slug
+
+**Given** a personal organization
+**When** any session, the admin's own included, inserts a second `members` row (directly or through `admin-auth`'s `createUser`) or a `teams` row (so no loan, team rotation or swap partner can exist either)
+**Then** the database refuses it with one code (`PERSONAL_ACCOUNT_SINGLE`), `admin-auth` leaves no orphan auth account behind, and the same writes in an operator-provisioned organization behave as before (Q32)
+
+**Given** `/registracija` and step 1 of `/postavljanje`
+**When** they render
+**Then** they read as UX-DR86: signup says it creates your own free account and does not join or create a company's, with *Za tvrtke i organizacije: javi nam se*; step 1 asks your name, the confirmed timezone, the leave year start and your leave days, all required, nothing pre-filled, and after `ORGANIZATION_CREATED` it routes as AD-24 says (to `/moj-turnus` once 22.3 ships; until then to *Danas*)
+
+**Given** the operator
+**When** a personal user asks for an organization
+**Then** `supabase/operator/convert-personal-account.sql` sets `personal = false` by slug (refusing an unknown slug or an organization already not personal), leaves one organization history entry, and DEPLOY.md §7 says when to use it; nothing converts an organization into a personal account
+
+**Given** organizations founded by signup before this migration (staging only)
+**When** it is applied
+**Then** they stay organizations (`personal = false`) and nothing is deleted (P-2)
+
+**Given** the isolation suites
+**When** they run
+**Then** a self-provisioned personal fixture is isolated as every other organization (Q29), the provisioning inventories list every new function, trigger and column, and `test/provisioning.test.ts` compares a personal and an operator-provisioned organization's non-empty tables
+
+### Story 22.2: A personal account sees only its own app
+
+As the one person in my account,
+I want the app to show only what is about my own shifts,
+So that I never meet teams, colleagues or decisions that are not mine.
+
+**Depends on:** 22.1. **Blocked on:** nothing. Applies AD-29 (the personal mode) and UX-DR87. Decisions P-3, P-7.
+
+**Acceptance Criteria:**
+
+**Given** `features/navigation/utils/destinations.ts`
+**When** the destinations of a personal account's admin are read
+**Then** they are *Danas*, *Kalendar*, *Sati*, *Godišnji*, *Moj turnus* and *Postavke*, by data in the table and a test (as roles are), and an operator-provisioned organization's admin and member see exactly today's destinations
+
+**Given** a personal account
+**When** it opens a hidden route by URL, a notification link or a stored link (*Za odluku* and its children, *Ručni raspored*, *Ljudi* and its children, *Timovi i raspored*, *Povijest promjena*, `/kalendar/zamjena`, `/godisnji/zatrazi`, `/postavljanje/<korak>`)
+**Then** the route guard sends it to *Danas*, through one guard shared by those routes, never by hiding links alone
+
+**Given** the shown surfaces in a personal account
+**When** they render
+**Then** *Kalendar* is *Moj raspored* only, with no *Svi timovi* toggle, team filter, swap action or loan mark; *Danas*, *Sati*, *Godišnji* and the print show no team, colleague, *bez tima* or request wording; *Godišnji* records the person's own leave directly through the shipped admin record path, with no request; *Postavke* shows the timezone, leave year, hour bands and holidays and hides the organization type, logo and every member or team setting
+
+**Given** the places a personal user would reach for team or organization features (where *Svi timovi*, *Ljudi*, the team picker and *Timovi i raspored* would be, and the foot of the sidebar and the *Više* sheet)
+**When** they render in a personal account
+**Then** each shows *Za tvrtke i organizacije: javi nam se* as a `mailto:` to the build input `VITE_CONTACT_EMAIL`, which `require-config.mjs` refuses for production when missing or a placeholder, and which is never committed (P-7)
+
+**Given** a notification email or a shift reminder to a personal account's member
+**When** it is rendered
+**Then** it names no organization (its footer gives the reason alone, as an Auth email does), and the feed's event summary names no team; an operator-provisioned organization's emails are unchanged
+
+**Given** this story ships
+**When** it is merged
+**Then** the e2e cases that read the old surfaces are updated (A CHANGE TO WHAT A SURFACE SHOWS GREPS E2E), a personal e2e fixture account is added to the cleanup, and EXPERIENCE.md carries the personal mode
+
+### Story 22.3: *Upiši svoj turnus*: the person sets up their own shifts
+
+As someone who just signed up,
+I want to enter my shift types and my turnus from a date,
+So that my calendar fills itself and stays right.
+
+**Depends on:** 22.2. **Blocked on:** nothing. Applies the AD-24 amendment (the personal path) and UX-DR88. Decisions P-5, P-11.
+
+**Acceptance Criteria:**
+
+**Given** `/moj-turnus` in a personal account
+**When** it renders
+**Then** it shows UX-DR88's three blocks, each composed of the shipped surface (shift types and their versioned times; `rotation_patterns`; the member's schedule source as 21.10 built it, with source `PERSONAL` and its offset; the one-date personal assignment of 21.2), so no second write path exists (AD-24)
+**And** *Moje smjene* adds several shift types in one form and one save, with every row empty and nothing selected (no `Dan`/`Noć`, no hours, no count suggested; FR-97, SM-C3, P-5)
+**And** *Moj turnus* shows a four-week preview before saving and *Vrijedi od* empty until chosen; the schedule source offers *vlastiti turnus* and *samo ručno*, never *turnus tima*
+
+**Given** a personal account just founded
+**When** step 1 succeeds, or `/postavljanje` is asked for
+**Then** it goes to `/moj-turnus`, and steps 2–7 are never shown to a personal account
+
+**Given** *Danas* in a personal account
+**When** no working shift type or no schedule version of the person exists
+**Then** it shows *Upiši svoj turnus* linking to `/moj-turnus`, derived from those two facts through `use-onboarding-progress` (AD-24, nothing stored but `onboarding_dismissed`), and it is gone once both exist or it is dismissed
+
+**Given** a saved turnus
+**When** the person opens *Kalendar*, *Sati*, the phone feed and reminders
+**Then** they read the person's personal shifts (R15, AD-19 parity unchanged), with single days from *Pojedinačni dani* on top (R14), and holidays as 21.18 shows them
+
+**Given** the `onboarding` and `turnus` namespaces of `hr.json`
+**When** the literal sweep runs
+**Then** they contain no fire-department term, `Dan`/`Noć`, four teams or 12 hours (DI-8, SM-C3)
+
+### Story 22.4: In a personal account, leave always wins
+
+As the one person in my account,
+I want my leave to take the day off my turnus by itself,
+So that my hours, my feed and my reminders are right without a decision nobody else can make.
+
+**Depends on:** 22.1 (the flag); independent of 22.2 and 22.3 in files. **Blocked on:** nothing. Applies engine rule R17 and the AD-29 domain clause. Decision P-4.
+
+**Acceptance Criteria:**
+
+**Given** `packages/domain` and an organization input `personal`
+**When** a Leave Record covers a working shift of a personal account's member
+**Then** the Conflict reads as resolved by **Accept as Uncovered** by derivation (R17): nothing is stored, the shift leaves the band hours and counts as a leave day (R4.10), it is not at work (R12), and no unresolved Conflict is listed or counted anywhere
+
+**Given** an organization that is not personal
+**When** every derivation runs over both fixtures
+**Then** the output is byte-identical to before (R6.3 unchanged for it)
+
+**Given** the server's assembly (`member_schedule_inputs`, AD-19)
+**When** the feed and the reminder job read a personal account
+**Then** they carry `personal`, the runtime-parity fixtures cover a personal member with leave over a shift, and the browser and server agree; a leave day is neither in the feed nor reminded
+
+**Given** a personal account that changes its turnus or a single day after recording leave
+**When** the new shift falls inside the leave
+**Then** it reads as leave at once, with nothing to resolve
+
+### Story 22.5: The public page offers *Besplatno za sebe*, and the terms and privacy are linked
+
+As a visitor of the public page,
+I want to start for myself for free, or know how a company gets in touch, and to read the terms and privacy first,
+So that I know what I sign up for.
+
+**Depends on:** 22.1 (the signup copy it links from). **Blocked on:** the founder's legal texts, to **publish** only (P-8). Applies the AD-28 amendment of 2026-12-01 and UX-DR89. Closes epic 19 retro A4 (O2) in code and the 21.21 legal-footer deferral in part.
+
+**Acceptance Criteria:**
+
+**Given** `apps/landing` built with `LANDING_SIGNUP_URL` set
+**When** the page renders
+**Then** the register button reads *Besplatno za sebe* and links there, *Za tvrtke: javi se* links to the contact section, and the copy says what a personal account does (own turnus, calendar, phone feed, reminders, hours; free for one person) and that organizations are set up with us; with `LANDING_SIGNUP_URL` unset neither the button nor the free line shows (AD-28)
+
+**Given** two new build inputs, the terms and the privacy notice (Croatian HTML fragments the founder supplies, with the provider identification and the data controller), never committed
+**When** the landing is built
+**Then** the image serves `/uvjeti-koristenja` and `/privatnost` in the page's layout and headers, the footer links both, a plain build uses a marked placeholder, and `build:production` refuses a missing or placeholder text, naming the input
+
+**Given** `/registracija` (O2, `SECURITY-REVIEW-EPIC-19.md` H 5b)
+**When** it renders with the build input `VITE_LEGAL_BASE_URL` (the landing's canonical origin)
+**Then** under the form it reads UX-DR89's sentence with both links, opening in a new tab; `require-config.mjs` refuses `VITE_SIGNUP_ENABLED` for any environment whose `VITE_LEGAL_BASE_URL` is missing, so no open door ever lacks the links
+
+**Given** the landing's CI checks
+**When** they run
+**Then** the two legal pages pass the same checks as the page (no script, no third party, `lang="hr"`, headings, axe at both widths and themes), and the first view stays under 150 kB (Q31)
+
+### Story 22.6: Production signup is ready to open
+
+As the founder,
+I want every check that guards production signup done and written down,
+So that I can stand production up and open the door in one sitting.
+
+**Depends on:** 22.1 to 22.5. **Blocked on:** nothing to run the review; the founder's decisions it lists are the founder's go, not this story's. Closes epic 19 retro A3 (the review) and D6, and records P-9, P-12 and P-13.
+
+**Acceptance Criteria:**
+
+**Given** `SECURITY-REVIEW-EPIC-19.md`
+**When** this story ships
+**Then** every row of A to G is reviewed with evidence against 19.1–19.5 **and** 22.1–22.5 (the personal definer, the refusal triggers, the hidden-route guard, the contact and legal inputs), nothing is open at high severity, and section H gains: 5b checked (the legal links live), 5c *self-service founds only personal accounts* (the scaffold pins `personal = true` in the definer), 5d *`VITE_CONTACT_EMAIL` and `VITE_LEGAL_BASE_URL` set for production*
+
+**Given** the deferred D6 (`deferred-work.md`, the full `rls-isolation` suite on a self-provisioned fixture)
+**When** it is closed
+**Then** a self-provisioned personal fixture runs the full suite (Q29, NFR-30), in CI
+
+**Given** a personal user who asks to be deleted (GDPR erasure, P-9)
+**When** the operator runs `supabase/operator/delete-personal-account.sql` by slug
+**Then** it deletes that personal organization's rows and its one auth account in one transaction, refuses any organization that is not personal, writes the count to its output, and DEPLOY.md §7 says how a request is checked and answered within a month
+
+**Given** DEPLOY.md
+**When** this story ships
+**Then** it carries the production opening sequence after 20.9 (H 6: the reviewed PR that sets `VITE_SIGNUP_ENABLED`, the GoTrue environment, then `signup_settings.open`), the production values of the limits for personal signup (P-12), and the list of the founder's inputs and decisions still open, each with its recommended default
