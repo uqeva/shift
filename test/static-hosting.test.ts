@@ -81,6 +81,9 @@ const SECURITY_HEADERS: Readonly<Record<string, RegExp>> = {
   // STORY 20.3. One year, subdomains, and NO preload: preloading is a
   // browser-list submission that is slow to undo, a founder decision.
   'Strict-Transport-Security': /^max-age=31536000; includeSubDomains$/,
+  // STORY 21.28. The app and staging are never indexed: only the public page
+  // (apps/landing) is for search. `index.html` says the same in a meta tag.
+  'X-Robots-Tag': /^noindex, nofollow$/,
 };
 
 /** The headers of the `/*` block in a `_headers` file, keyed by lowercase name. */
@@ -338,6 +341,18 @@ describe('the build is an installable PWA', () => {
     expect(page.match(/<link\b[^>]*\brel="manifest"[^>]*>/g) ?? []).toHaveLength(1);
     expect(page).toMatch(/<link\b[^>]*\bhref="\/site\.webmanifest"/);
     expect(page.match(/<link\b[^>]*\brel="apple-touch-icon"[^>]*>/g) ?? []).toHaveLength(1);
+  });
+
+  it.skipIf(notBuilt)('tells crawlers the app is never indexed (story 21.28)', () => {
+    const page = read('index.html');
+
+    expect(page.match(/<meta\b[^>]*\bname="robots"[^>]*>/g) ?? []).toEqual(['<meta name="robots" content="noindex, nofollow" />']);
+  });
+
+  it('keeps the noindex meta in the source page too (story 21.28)', () => {
+    const source = readFileSync(join(repoRoot, 'apps', 'web', 'index.html'), 'utf8');
+
+    expect(source).toContain('<meta name="robots" content="noindex, nofollow" />');
   });
 
   it.skipIf(notBuilt)('precaches the shell and falls back to index.html for navigations', () => {

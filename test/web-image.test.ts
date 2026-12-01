@@ -76,6 +76,7 @@ describe('the shift-web image (story 20.3): dist/_headers as nginx lines', () =>
       'X-Frame-Options',
       'Permissions-Policy',
       'Strict-Transport-Security',
+      'X-Robots-Tag',
     ]);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
@@ -89,7 +90,7 @@ describe('the shift-web image (story 20.3): dist/_headers as nginx lines', () =>
     expect(result.status).toBe(0);
     expect(result.stdout).toBe(nginxLines(allPathsHeaders(file)));
     expect(result.stdout).toMatch(/^add_header Content-Security-Policy "default-src 'self'; [^"]+" always;$/m);
-    expect(result.stdout.trim().split('\n')).toHaveLength(6);
+    expect(result.stdout.trim().split('\n')).toHaveLength(7);
   });
 
   it('keeps a value with ; , ( ) = and quotes of the single kind as it is', () => {

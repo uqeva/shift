@@ -6,7 +6,23 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { buildLanding, checkOutDir, escapeHtml, FONT_FILES, ICON_FILES, LandingInputError, type BuildResult } from '../apps/landing/build.ts';
+import {
+  buildLanding,
+  checkOutDir,
+  escapeHtml,
+  FONT_FILES,
+  ICON_FILES,
+  jsonLd,
+  LandingInputError,
+  OG_IMAGE,
+  PAGE_DESCRIPTION,
+  PAGE_TITLE,
+  robotsTxt,
+  sitemapXml,
+  wwwRedirect,
+  type BuildResult,
+  type LandingInputs,
+} from '../apps/landing/build.ts';
 import { rawToken, type Theme } from './theme-css.ts';
 
 /**
@@ -36,14 +52,17 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const PRODUCTION = {
   LANDING_APP_URL: 'https://app.example.com',
   LANDING_CONTACT_EMAIL: 'pilot@example.com',
+  LANDING_CANONICAL_URL: 'https://example.com',
 };
+/** Story 21.28: the sitemap's `lastmod` is the build's UTC date; the tests fix it. */
+const NOW = new Date('2026-11-26T23:30:00Z');
 const ALLOW = ['app.example.com', 'example.com'];
 
 let builds = 0;
 function build(env: Record<string, string>, production = false): { result: BuildResult; html: string; notFound: string; css: string } {
   builds += 1;
   const outDir = join(scratch, `dist-${builds}`);
-  const result = buildLanding({ env, production, outDir, allowReservedHosts: ALLOW });
+  const result = buildLanding({ env, production, outDir, allowReservedHosts: ALLOW, now: NOW });
   return {
     result,
     html: readFileSync(join(outDir, 'index.html'), 'utf8'),
@@ -73,14 +92,26 @@ const pages = { 'index.html': plain.html, '404.html': plain.notFound };
 /** A page's markup without its comments (they quote what they forbid). */
 const markup = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '');
 
+/** Story 21.28: the JSON-LD data block's text, and the markup without it. */
+const LD_BLOCK = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g;
+const ldBlocks = (html: string): string[] => [...markup(html).matchAll(LD_BLOCK)].map((match) => match[1]!);
+const withoutLd = (html: string): string => markup(html).replace(LD_BLOCK, '');
+
+/** The origins a text names. */
+const originsOf = (text: string): Set<string> =>
+  new Set([...text.matchAll(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)]+/gi)].map((match) => new URL(match[0]).origin));
+
 // ------------------------------------------------------------- AD-28's list
 
 describe('the built page holds AD-28 static checks', () => {
   for (const [name, html] of Object.entries(pages)) {
     describe(name, () => {
-      const page = markup(html);
+      const page = withoutLd(html);
 
-      it('has no script, no inline handler, no style attribute or element, and no frame', () => {
+      it('has no executable script, no inline handler, no style attribute or element, and no frame', () => {
+        // Story 21.28: the one script element is index.html's JSON-LD data
+        // block, which a browser never runs; nothing else is a script.
+        expect(ldBlocks(html)).toHaveLength(name === 'index.html' ? 1 : 0);
         expect(page).not.toMatch(/<script/i);
         expect(page).not.toMatch(/\son[a-z]+\s*=/i);
         expect(page).not.toMatch(/\sstyle\s*=/i);
@@ -89,9 +120,11 @@ describe('the built page holds AD-28 static checks', () => {
         expect(page).not.toMatch(/javascript:/i);
       });
 
-      it('names no origin but the three inputs (here, the placeholders)', () => {
-        const origins = [...page.matchAll(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)]+/gi)].map((match) => new URL(match[0]).origin);
-        expect(new Set(origins)).toEqual(new Set(['https://app.example.invalid']));
+      it('names no origin but the inputs (here, the placeholders)', () => {
+        // The canonical origin (story 21.28) is named by the page's head only.
+        expect(originsOf(page)).toEqual(
+          new Set(name === 'index.html' ? ['https://app.example.invalid', 'https://example.invalid'] : ['https://app.example.invalid']),
+        );
         expect(page).not.toMatch(/fonts\.(googleapis|gstatic)|cdn|analytics|gtag|plausible|matomo/i);
       });
 
@@ -138,12 +171,37 @@ describe('the built page holds AD-28 static checks', () => {
       expect(page, heading).toMatch(new RegExp(`<h[23][^>]*>${heading}</h[23]>`));
     }
     expect(page).toContain('<em>kao na papiru</em>');
-    expect(page).toContain('<title>Smjenko · raspored smjena za DVD-ove, zaštitarske tvrtke i svaki posao u smjenama</title>');
+    expect(page).toContain(`<title>${PAGE_TITLE}</title>`);
     // Javi se: the address as selectable text, and a mailto: link.
     expect(page).toContain('<p class="email">kontakt@example.invalid</p>');
     expect(page).toContain('<a class="button button-ink" href="mailto:kontakt@example.invalid">Pošalji e-poruku</a>');
     expect(page).toMatch(/<footer class="site-footer">[\s\S]*Bez kolačića i praćenja\.[\s\S]*kolačiće[\s\S]*<\/footer>/);
   });
+
+  it('names the search intent in a short Croatian title and description (story 21.28)', () => {
+    expect(PAGE_TITLE.length).toBeLessThanOrEqual(65);
+    expect(PAGE_DESCRIPTION.length).toBeLessThanOrEqual(160);
+    const both = `${PAGE_TITLE} ${PAGE_DESCRIPTION}`.toLowerCase();
+    for (const words of ['raspored smjena', 'turnus', 'evidencija smjena', 'dvd', 'vatrogas', 'zaštitar', 'aplikacija za raspored smjena']) {
+      expect(both, words).toContain(words);
+    }
+    const page = markup(plain.html);
+    expect(page).toContain(`<meta name="description" content="${escapeHtml(PAGE_DESCRIPTION)}" />`);
+    expect(page.match(/<meta name="description"/g)).toHaveLength(1);
+    // The copy carries the words too, not only the head.
+    expect(page).toContain('vatrogasaca');
+    expect(page).toContain('Evidencija smjena');
+  });
+
+  it('every link says where it goes: no empty or generic link text', () => {
+    const page = withoutLd(plain.html);
+    for (const match of page.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)) {
+      const text = match[1]!.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
+      expect(text.length, match[0]).toBeGreaterThan(2);
+      expect(text.toLowerCase(), match[0]).not.toMatch(/^(ovdje|klikni|više|link|ovo)$/);
+    }
+  });
+
 
   it('keeps the stylesheet to its own origin: no @import, no external url(), only the hashed fonts', () => {
     const css = plain.css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -175,7 +233,9 @@ describe('the inputs (the I/O matrix)', () => {
     expect(plain.result.inputs).toEqual({
       appUrl: 'https://app.example.invalid/',
       contactEmail: 'kontakt@example.invalid',
+      canonicalUrl: 'https://example.invalid/',
       signupUrl: null,
+      indexable: false,
     });
   });
 
@@ -213,7 +273,7 @@ describe('the inputs (the I/O matrix)', () => {
     ['//app.example.com/'],
     ['not a url'],
   ])('refuses the URL %s, in every input and every mode', (url) => {
-    for (const input of ['LANDING_APP_URL', 'LANDING_SIGNUP_URL']) {
+    for (const input of ['LANDING_APP_URL', 'LANDING_SIGNUP_URL', 'LANDING_CANONICAL_URL']) {
       for (const production of [false, true]) {
         expect(refusal({ ...PRODUCTION, [input]: url }, production).input).toBe(input);
       }
@@ -239,10 +299,14 @@ describe('the inputs (the I/O matrix)', () => {
       '[::1]',
     ];
     // The other inputs on names exempted here only, none of them under test.
-    const base = { LANDING_APP_URL: 'https://app.example.org', LANDING_CONTACT_EMAIL: 'pilot@example.org' };
+    const base = {
+      LANDING_APP_URL: 'https://app.example.org',
+      LANDING_CONTACT_EMAIL: 'pilot@example.org',
+      LANDING_CANONICAL_URL: 'https://example.org',
+    };
     const exempt = ['app.example.org', 'example.org'];
     for (const host of reservedHosts) {
-      for (const input of ['LANDING_APP_URL', 'LANDING_SIGNUP_URL']) {
+      for (const input of ['LANDING_APP_URL', 'LANDING_SIGNUP_URL', 'LANDING_CANONICAL_URL']) {
         expect(refusal({ ...base, [input]: `https://${host}/` }, true, exempt).input, `${input} ${host}`).toBe(input);
       }
     }
@@ -435,8 +499,202 @@ describe("the page is the app's: tokens, font and mark", () => {
     // Everything in dist is accounted for: nothing else ships.
     const everything = readdirSync(plain.result.outDir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
     expect(everything.map((entry) => entry.name).sort()).toEqual(
-      ['404.html', 'index.html', ...ICON_FILES, plain.result.stylesheet, ...plain.result.fonts].sort(),
+      [
+        '404.html',
+        'index.html',
+        ...ICON_FILES,
+        plain.result.stylesheet,
+        ...plain.result.fonts,
+        // Story 21.28: crawlers' files, the sharing image and the image's www. redirect.
+        OG_IMAGE,
+        'robots.txt',
+        'sitemap.xml',
+        'www-redirect.conf',
+      ].sort(),
     );
+  });
+});
+
+// ------------------------------------------------------------- search and sharing (story 21.28)
+
+describe('search and sharing: the canonical origin, tags, JSON-LD, robots, sitemap, www (story 21.28)', () => {
+  const production = build(PRODUCTION, true);
+
+  it('says noindex unless LANDING_INDEXABLE is 1 or true, so staging never reaches search', () => {
+    const robots = (html: string): string[] => [...markup(html).matchAll(/<meta name="robots" content="([^"]+)" \/>/g)].map((match) => match[1]!);
+    expect(robots(plain.html)).toEqual(['noindex, nofollow']);
+    expect(robots(production.html)).toEqual(['noindex, nofollow']);
+    for (const value of ['1', 'true', 'TRUE', ' 1 ']) {
+      expect(robots(build({ ...PRODUCTION, LANDING_INDEXABLE: value }, true).html), value).toEqual(['index, follow, max-image-preview:large']);
+    }
+    for (const value of ['', '0', 'false', 'False']) {
+      expect(robots(build({ ...PRODUCTION, LANDING_INDEXABLE: value }, true).html), value).toEqual(['noindex, nofollow']);
+    }
+    for (const value of ['yes', '2', 'index']) {
+      for (const mode of [false, true]) {
+        expect(refusal({ ...PRODUCTION, LANDING_INDEXABLE: value }, mode).input, value).toBe('LANDING_INDEXABLE');
+      }
+    }
+  });
+
+  it('a plain build uses the example.invalid canonical origin', () => {
+    expect(plain.result.inputs.canonicalUrl).toBe('https://example.invalid/');
+    expect(markup(plain.html)).toContain('<link rel="canonical" href="https://example.invalid/" />');
+  });
+
+  it('links the canonical origin and carries Open Graph and Twitter tags with absolute URLs', () => {
+    const page = markup(production.html);
+    const tags: [string, string][] = [
+      ['link rel="canonical" href', 'https://example.com/'],
+      ['meta property="og:type" content', 'website'],
+      ['meta property="og:locale" content', 'hr_HR'],
+      ['meta property="og:site_name" content', 'Smjenko'],
+      ['meta property="og:title" content', escapeHtml(PAGE_TITLE)],
+      ['meta property="og:description" content', escapeHtml(PAGE_DESCRIPTION)],
+      ['meta property="og:url" content', 'https://example.com/'],
+      ['meta property="og:image" content', 'https://example.com/og-image.png'],
+      ['meta property="og:image:type" content', 'image/png'],
+      ['meta property="og:image:width" content', '1200'],
+      ['meta property="og:image:height" content', '630'],
+      ['meta name="twitter:card" content', 'summary_large_image'],
+      ['meta name="twitter:title" content', escapeHtml(PAGE_TITLE)],
+      ['meta name="twitter:description" content', escapeHtml(PAGE_DESCRIPTION)],
+      ['meta name="twitter:image" content', 'https://example.com/og-image.png'],
+    ];
+    for (const [tag, value] of tags) {
+      expect(page.split(`<${tag}="`).length - 1, tag).toBe(1);
+      expect(page, tag).toContain(`<${tag}="${value}" />`);
+    }
+    expect(page).toMatch(/<meta property="og:image:alt" content="[^"]{20,}" \/>/);
+    expect(page).toMatch(/<meta name="twitter:image:alt" content="[^"]{20,}" \/>/);
+    expect(originsOf(withoutLd(production.html))).toEqual(new Set(['https://app.example.com', 'https://example.com']));
+    expect(production.html).not.toContain('example.invalid');
+    // The 404 page is never indexed and names no canonical.
+    expect(production.notFound).toContain('<meta name="robots" content="noindex" />');
+    expect(markup(production.notFound)).not.toMatch(/rel="canonical"|og:|twitter:/);
+  });
+
+  it('carries one JSON-LD block: SoftwareApplication (no offers) and Organization', () => {
+    const blocks = ldBlocks(production.html);
+    expect(blocks).toHaveLength(1);
+    const data = JSON.parse(blocks[0]!) as { '@context': string; '@graph': Record<string, unknown>[] };
+    expect(data['@context']).toBe('https://schema.org');
+    const byType = new Map(data['@graph'].map((node) => [node['@type'], node]));
+    expect([...byType.keys()].sort()).toEqual(['Organization', 'SoftwareApplication']);
+    expect(byType.get('SoftwareApplication')).toEqual({
+      '@type': 'SoftwareApplication',
+      '@id': 'https://example.com/#aplikacija',
+      name: 'Smjenko',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      description: PAGE_DESCRIPTION,
+      url: 'https://example.com/',
+      inLanguage: 'hr',
+      image: 'https://example.com/og-image.png',
+      publisher: { '@id': 'https://example.com/#organizacija' },
+    });
+    expect(byType.get('Organization')).toEqual({
+      '@type': 'Organization',
+      '@id': 'https://example.com/#organizacija',
+      name: 'Smjenko',
+      url: 'https://example.com/',
+      logo: 'https://example.com/apple-touch-icon-180x180.png',
+    });
+    expect(originsOf(blocks[0]!)).toEqual(new Set(['https://schema.org', 'https://example.com']));
+  });
+
+  it('writes the JSON-LD so it can never close its element or read as markup', () => {
+    const inputs: LandingInputs = { appUrl: 'https://a.example.com/', contactEmail: 'a@example.com', signupUrl: null, canonicalUrl: 'https://example.com/' };
+    const text = jsonLd(inputs);
+    expect(text).not.toMatch(/[<>&]/);
+    expect(text).not.toContain('}}');
+    expect(text).not.toMatch(/<\/script/i);
+  });
+
+  it('robots.txt allows everything and names the sitemap; sitemap.xml lists the page with the build date', () => {
+    const out = production.result.outDir;
+    // A noindex build (staging, CI) names no sitemap; the indexable one does.
+    expect(readFileSync(join(out, 'robots.txt'), 'utf8')).toBe('User-agent: *\nAllow: /\n');
+    const indexable = build({ ...PRODUCTION, LANDING_INDEXABLE: '1' }, true).result.outDir;
+    expect(readFileSync(join(indexable, 'robots.txt'), 'utf8')).toBe('User-agent: *\nAllow: /\n\nSitemap: https://example.com/sitemap.xml\n');
+    expect(readFileSync(join(out, 'sitemap.xml'), 'utf8')).toBe(
+      [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        '  <url>',
+        '    <loc>https://example.com/</loc>',
+        '    <lastmod>2026-11-26</lastmod>',
+        '  </url>',
+        '</urlset>',
+        '',
+      ].join('\n'),
+    );
+    // The UTC date, whatever the local zone.
+    const inputs = production.result.inputs;
+    expect(sitemapXml(inputs, new Date('2026-12-31T23:59:59Z'))).toContain('<lastmod>2026-12-31</lastmod>');
+    expect(sitemapXml(inputs, new Date('2027-01-01T00:00:00+01:00'))).toContain('<lastmod>2026-12-31</lastmod>');
+    expect(robotsTxt(plain.result.inputs)).not.toContain('Sitemap:');
+    expect(robotsTxt({ ...plain.result.inputs, indexable: true })).toContain('Sitemap: https://example.invalid/sitemap.xml');
+  });
+
+  it('writes the www. redirect for the image, to the canonical origin', () => {
+    const conf = readFileSync(join(production.result.outDir, '_server', 'www-redirect.conf'), 'utf8');
+    const active = conf.split('\n').filter((line) => line.trim() !== '' && !line.startsWith('#'));
+    expect(active).toEqual(['if ($host ~* ^www\\.) {', '    return 301 https://example.com$request_uri;', '}']);
+    expect(wwwRedirect(plain.result.inputs)).toContain('return 301 https://example.invalid$request_uri;');
+    // A loopback origin in a plain build keeps its scheme and port.
+    expect(wwwRedirect({ ...plain.result.inputs, canonicalUrl: 'http://127.0.0.1:8080/' })).toContain(
+      'return 301 http://127.0.0.1:8080$request_uri;',
+    );
+  });
+
+  it('production refuses a missing canonical origin, naming it', () => {
+    const { LANDING_CANONICAL_URL: _, ...rest } = PRODUCTION;
+    expect(refusal(rest, true).input).toBe('LANDING_CANONICAL_URL');
+    expect(refusal({ ...PRODUCTION, LANDING_CANONICAL_URL: 'https://example.invalid' }, true).input).toBe('LANDING_CANONICAL_URL');
+    expect(refusal({ ...PRODUCTION, LANDING_CANONICAL_URL: 'http://localhost:8080/' }, true).input).toBe('LANDING_CANONICAL_URL');
+  });
+
+  it.each([
+    ['https://example.com/smjenko'],
+    ['https://example.com/?q=1'],
+    ['https://example.com/?'],
+    ['https://example.com/#top'],
+    ['https://example.com/#'],
+    ['https://www.example.com/'],
+    ['https://WWW.example.com/'],
+    ['http://example.com/'],
+    ['https://user@example.com/'],
+    ['javascript:alert(1)'],
+  ])('refuses the canonical origin %s, in every mode', (url) => {
+    for (const mode of [false, true]) {
+      expect(refusal({ ...PRODUCTION, LANDING_CANONICAL_URL: url }, mode, [...ALLOW, 'www.example.com']).input).toBe(
+        'LANDING_CANONICAL_URL',
+      );
+    }
+  });
+
+  it('takes a bare origin with or without its slash, and a loopback outside production', () => {
+    expect(build({ LANDING_CANONICAL_URL: 'https://example.com' }).result.inputs.canonicalUrl).toBe('https://example.com/');
+    expect(build({ LANDING_CANONICAL_URL: 'https://Example.COM/' }).result.inputs.canonicalUrl).toBe('https://example.com/');
+    expect(build({ LANDING_CANONICAL_URL: 'http://127.0.0.1:8080' }).result.inputs.canonicalUrl).toBe('http://127.0.0.1:8080/');
+    expect(build({ LANDING_CANONICAL_URL: 'https://wwwexample.com' }).result.inputs.canonicalUrl).toBe('https://wwwexample.com/');
+  });
+
+  it('ships a 1200 x 630 PNG drawn from the brand, copied byte-identical and outside the first view', () => {
+    const source = readFileSync(landing('src', OG_IMAGE));
+    expect(source.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
+    expect([source.readUInt32BE(16), source.readUInt32BE(20)]).toEqual([1200, 630]);
+    expect(source.length).toBeLessThan(300_000);
+    expect(readFileSync(join(plain.result.outDir, OG_IMAGE)).equals(source)).toBe(true);
+    // Its drawing uses 21.24's mark, the app's font and the claim.
+    const drawing = read('apps', 'landing', 'og', 'og-image.html');
+    const component = read('apps', 'web', 'src', 'components', 'brand-mark.tsx');
+    const paths = (text: string): string[] => [...text.matchAll(/<path stroke="([^"]+)" d="([^"]+)"/g)].map((match) => `${match[1]} ${match[2]}`);
+    expect(paths(drawing)).toEqual(paths(component));
+    expect(drawing).toContain('Smjenko');
+    expect(drawing).toContain('@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2');
+    expect(drawing).not.toMatch(/https?:\/\//);
   });
 });
 
@@ -490,6 +748,12 @@ describe('the shift-landing image (deploy/landing)', () => {
       'test -f /usr/share/nginx/html/favicon.svg',
       'test -f /usr/share/nginx/html/favicon.ico',
       'test -f /usr/share/nginx/html/apple-touch-icon-180x180.png',
+      // Story 21.28.
+      'test -f /usr/share/nginx/html/og-image.png',
+      'test -f /usr/share/nginx/html/robots.txt',
+      'test -f /usr/share/nginx/html/sitemap.xml',
+      'mv /usr/share/nginx/html/_server/www-redirect.conf /etc/nginx/shift/www-redirect.conf',
+      'rmdir /usr/share/nginx/html/_server',
     ]) {
       expect(dockerfile, file).toContain(file);
     }
@@ -507,12 +771,34 @@ describe('the shift-landing image (deploy/landing)', () => {
     expect(conf).toMatch(/location \/assets\/ \{[^}]*add_header Cache-Control "public, max-age=31536000, immutable";/);
     expect(conf).toMatch(/location = \/404\.html \{\s*internal;/);
     expect(conf).toContain('server_tokens off;');
+    // Story 21.28: the generated www. redirect, once, in the server block
+    // (before any location), so its 301 carries the server's headers.
+    expect(conf.split('include /etc/nginx/shift/www-redirect.conf;').length - 1).toBe(1);
+    expect(conf.indexOf('include /etc/nginx/shift/www-redirect.conf;')).toBeLessThan(conf.indexOf('location '));
+    expect(conf).not.toMatch(/return 301/);
     // No header but the six and Cache-Control.
     for (const match of conf.matchAll(/add_header (\S+)/g)) expect(match[1]).toBe('Cache-Control');
   });
 
   it('the probe runs offline, read-only, and checks uid, health, writability and 404s', () => {
     expect(probe).toContain('docker run -d --name "$name" --network none --read-only --tmpfs /tmp "$image"');
+    for (const marker of [
+      // Story 21.28.
+      'expect /robots.txt 200 text/plain no-cache "$robots_marker"',
+      'robots_marker="Sitemap: $origin/sitemap.xml"',
+      "a noindex build's robots.txt names a sitemap",
+      'expected $3',
+      'expect /sitemap.xml 200 text/xml no-cache "<loc>$origin/</loc>"',
+      'expect /og-image.png 200 image/png no-cache',
+      'expect /_server/www-redirect.conf 404',
+      'redirects www.probe /',
+      "redirects WWW.Probe.Example '/kalendar?mjesec=2026-11&x=1'",
+      'METHOD=HEAD redirects www.probe /',
+      'HOST=wwwprobe expect / 200',
+      '<link rel="canonical" href="\\([^"]*\\)/" />',
+    ]) {
+      expect(probe, marker).toContain(marker);
+    }
     for (const marker of ['expect "/$font_ext" 200 font/woff2', 'expect /nope 404', 'expect /assets/nope.css 404', 'METHOD=POST', 'METHOD=HEAD', 'Content-Encoding: gzip', '304', '400', 'HEALTHCHECK', 'uid 101', 'writable by uid 101', 'Set-Cookie']) {
       expect(probe, marker).toContain(marker);
     }
@@ -552,7 +838,9 @@ describe("CI's landing-image job", () => {
     expect(runs).toMatch(/if \[ "\$ready" != 1 \]; then[\s\S]*docker logs "\$3"[\s\S]*docker rm -f "\$3"[\s\S]*return 1/);
     // A second pass with signup open: rebuilt, its own tag, its own port.
     expect(runs).toContain('check "shift-landing:ci-$GITHUB_SHA" 8088 shift-landing-check');
-    expect(runs).toContain('LANDING_SIGNUP_URL=https://app.example.invalid/registracija pnpm --filter @shift/landing build');
+    // Story 21.28: the second pass is also the indexable page.
+    expect(runs).toContain('LANDING_SIGNUP_URL=https://app.example.invalid/registracija LANDING_INDEXABLE=1 pnpm --filter @shift/landing build');
+    expect(runs).toContain('bash scripts/ci/probe-landing-image.sh "shift-landing:ci-signup-$GITHUB_SHA" apps/landing/dist');
     expect(runs).toContain('docker build -f deploy/landing/Dockerfile -t "shift-landing:ci-signup-$GITHUB_SHA" .');
     expect(runs).toContain('check "shift-landing:ci-signup-$GITHUB_SHA" 8089 shift-landing-check-signup');
   });

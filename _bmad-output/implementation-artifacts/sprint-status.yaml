@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 09-02-2026 14:26
-last_updated: 11-26-2026 16:55
+last_updated: 12-01-2026 12:00
 project: shift
 project_key: NOKEY
 tracking_system: file-system
@@ -743,7 +743,7 @@ development_status:
   # 21.21, 21.22. Decisions E-1..E-8 (proposal 6) were ACCEPTED by the founder
   # on 2026-11-25 at the recommended defaults (E-6: Timovi), so 21.22 is
   # unblocked. Production 20.9 stays after this epic.
-  epic-21: done  # retro 2026-11-26: accepted-with-open-items; all 27 stories merged with CI green; no longer gates 20.9
+  epic-21: done  # retro 2026-11-26: accepted-with-open-items; all 27 stories merged with CI green; no longer gates 20.9; 21.28 (landing SEO, founder request 2026-11-26) added after the retro, in review
   21-1-the-personal-assignment-rule-in-the-domain: done  # PR #363, squash 771ce06, CI green
   21-2-a-personal-assignment-is-a-recorded-exception: done  # PR #365, squash d23aef6, CI green
   21-3-the-calendar-scrolls-with-the-page-kalendar-bez-unutarnjeg-s: done  # PR #364, squash 9ea215f, CI green
@@ -771,6 +771,7 @@ development_status:
   21-25-the-calendar-reads-like-paper-kalendar-kao-papir: done  # PR #376, squash b130440, CI green (run 45727993162; run 45724396071 failed e2e, fixed); founder request 2026-11-25
   21-26-set-the-schedule-up-in-one-place: done  # PR #386, squash 8c23b40, CI green (run 45810973672; runs 45804339616 and 45807411097 failed e2e, the StrictMode replay fixed); founder request 2026-11-26
   21-27-emails-look-like-smjenko: done  # PR #390, squash 6e2f824, CI green (run 45859333772, first run); founder request 2026-11-26
+  21-28-smjenko-is-found-by-search-engines: review  # built, CI pending; feat/landing-seo, no PR yet; founder request 2026-11-26 (landing SEO, app noindex, www redirect); no migration; LANDING_INDEXABLE=1 for production awaits the founder confirming
   epic-21-retrospective: done
 action_items:
   - id: "epic-4-retro-item-1-fix-c1-a-sati-name-for-a-member-no-longe"

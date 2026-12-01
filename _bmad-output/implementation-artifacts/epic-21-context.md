@@ -32,6 +32,8 @@ Make Smjenko plan the first production pilot's real month without workarounds. T
 - Story 21.22: Teams are called *Timovi*
 - Story 21.23: Compact toolbar and filters
 - Story 21.24: *Smjenko* brand: name, logo and icons
+- Story 21.25 to 21.27 (founder requests 2026-11-25/26; see their specs)
+- Story 21.28: *Smjenko* is found by search engines (landing SEO, app noindex, www redirect; amends AD-28)
 
 ## Requirements & Constraints
 
@@ -94,6 +96,7 @@ Make Smjenko plan the first production pilot's real month without workarounds. T
   - `apps/landing` is hand-written HTML and one stylesheet, with no client script. Its tokens are held equal to `apps/web`'s by a test. It uses self-hosted Outfit.
   - Build inputs: `LANDING_APP_URL`, `LANDING_CONTACT_EMAIL` and `LANDING_SIGNUP_URL`.
   - It ships as its own `shift-landing` nginx image with strict headers. `shift-web` is unchanged.
+  - Story 21.28: a fourth input `LANDING_CANONICAL_URL` (canonical, Open Graph, sitemap, the `www.` redirect) and a fifth `LANDING_INDEXABLE` (`1` on production's page only; otherwise `noindex`), one JSON-LD data block (no executable script; CSP unchanged), `robots.txt` and `sitemap.xml`; `apps/web` sends `X-Robots-Tag: noindex, nofollow`.
 - **Out of scope:** two personal shifts on one date, holiday lists beyond Croatia, and holiday notifications.
 
 ## UX & Interaction Patterns

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Probes a built `shift-landing` image (story 21.21; AD-28) with no network at all.
 #
-#   bash scripts/ci/probe-landing-image.sh <image> [<dist>]
+#   bash scripts/ci/probe-landing-image.sh <image> [<dist>] [<expected origin>]
+#
+# <expected origin> (story 21.28; optional, for a real deploy) is the
+# LANDING_CANONICAL_URL origin the build was meant to have, e.g.
+# https://<domain>: the probe fails when the build's canonical link differs.
 #
 # <dist> (default apps/landing/dist) is the build the image was made from: the
 # hashed stylesheet and font names are read from it. The six headers every
@@ -43,15 +47,32 @@ font_ext="$(cd "$dist" && find assets -maxdepth 1 -name 'outfit-latin-ext-wght-n
 [ -n "$font" ] || { echo "FAIL  no assets/outfit-latin-wght-normal-*.woff2 in $dist"; exit 1; }
 [ -n "$font_ext" ] || { echo "FAIL  no assets/outfit-latin-ext-wght-normal-*.woff2 in $dist"; exit 1; }
 grep -qF "href=\"/$stylesheet\"" "$dist/index.html" || { echo "FAIL  $dist/index.html does not link /$stylesheet"; exit 1; }
+# Story 21.28: the canonical origin the build was given (LANDING_CANONICAL_URL),
+# read from the page's canonical link; the sitemap and the www. redirect must
+# agree, and robots.txt names the sitemap exactly when the page is indexable.
+origin="$(sed -n 's|.*<link rel="canonical" href="\([^"]*\)/" />.*|\1|p' "$dist/index.html" | head -n 1)"
+[ -n "$origin" ] || { echo "FAIL  $dist/index.html has no canonical link"; exit 1; }
+if [ -n "${3:-}" ] && [ "$origin" != "$3" ]; then
+  echo "FAIL  the build's canonical origin is $origin, expected $3"; exit 1
+fi
+if grep -qF '<meta name="robots" content="index, follow' "$dist/index.html"; then
+  robots_marker="Sitemap: $origin/sitemap.xml"
+else
+  grep -qF '<meta name="robots" content="noindex, nofollow" />' "$dist/index.html" \
+    || { echo "FAIL  $dist/index.html has no robots meta"; exit 1; }
+  ! grep -q '^Sitemap:' "$dist/robots.txt" || { echo "FAIL  a noindex build's robots.txt names a sitemap"; exit 1; }
+  robots_marker='User-agent: *'
+fi
 
 docker run -d --name "$name" --network none --read-only --tmpfs /tmp "$image" > /dev/null
 
 # One raw request, with a deadline: status line, headers, body.
 #   request <method> <path> [<extra header lines, \r\n-terminated>] [<HTTP version>]
+# HOST (default `probe`) is the Host header (story 21.28: `www.` is redirected).
 request() {
   docker exec "$name" timeout 10 sh -c \
-    'printf "%s %s HTTP/%s\r\nHost: probe\r\nConnection: close\r\n%b\r\n" "$1" "$2" "$4" "$3" | nc 127.0.0.1 8080' \
-    probe "$1" "$2" "${3:-}" "${4:-1.0}"
+    'printf "%s %s HTTP/%s\r\nHost: %s\r\nConnection: close\r\n%b\r\n" "$1" "$2" "$4" "$5" "$3" | nc 127.0.0.1 8080' \
+    probe "$1" "$2" "${3:-}" "${4:-1.0}" "${HOST:-probe}"
 }
 
 ready=0
@@ -122,6 +143,13 @@ expect "/$font_ext" 200 font/woff2 "$immutable"
 expect /favicon.svg 200 image/svg+xml no-cache
 expect /favicon.ico 200 image/ no-cache
 expect /apple-touch-icon-180x180.png 200 image/png no-cache
+# Story 21.28: what crawlers and link previews read, at the canonical origin.
+expect /robots.txt 200 text/plain no-cache "$robots_marker"
+expect /sitemap.xml 200 text/xml no-cache "<loc>$origin/</loc>"
+expect /og-image.png 200 image/png no-cache
+# The generated redirect lines live in the config, never in the web root.
+expect /_server/www-redirect.conf 404 text/html no-cache "$missing_marker"
+expect /_server/ 404 text/html no-cache "$missing_marker"
 # No SPA fallback: an unknown path, a client-route-looking path, a missing
 # asset, a directory and the 404 page itself are each the 404 page with 404,
 # never the page and never immutable.
@@ -133,6 +161,26 @@ expect /assets/ 404 text/html no-cache "$missing_marker"
 expect /assets 404 text/html no-cache "$missing_marker"
 expect /404.html 404 text/html no-cache "$missing_marker"
 expect /sw.js 404 text/html no-cache "$missing_marker"
+# Story 21.28: a Host starting with `www.` (any case) is sent to the canonical
+# origin with a 301, path and query kept, every header on it; any other Host,
+# `wwwx.` included, is served.
+redirects() {
+  local host="$1" path="$2" location
+  HOST="$host" expect "$path" 301 - -
+  location="$(sed -n 's/^Location: //Ip' <<< "$last_head")"
+  if [ "$location" = "$origin$path" ]; then
+    echo "ok    Host $host $path -> $location"
+  else
+    fail "Host $host $path: Location is '$location', expected '$origin$path'"
+  fi
+}
+redirects www.probe /
+redirects WWW.Probe.Example '/kalendar?mjesec=2026-11&x=1'
+redirects www.probe /robots.txt
+METHOD=HEAD redirects www.probe /
+HOST=wwwprobe expect / 200 text/html no-cache "$page_marker"
+HOST=probe.www.example expect / 200 text/html no-cache "$page_marker"
+
 # An error nginx makes itself still carries every header; HEAD answers them too.
 METHOD=POST EXTRA='Content-Length: 0\r\n' expect / 405 - no-cache
 METHOD=HEAD expect / 200 text/html no-cache

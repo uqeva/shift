@@ -7,6 +7,7 @@
   "scripts": {
     "build": "node build.ts",
     "build:production": "node build.ts --production",
+    "og-image": "node og/render.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

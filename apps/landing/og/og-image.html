@@ -1,0 +1,115 @@
+<!doctype html>
+<!--
+  STORY 21.28. The Open Graph image's drawing (1200 x 630), rendered to
+  `src/og-image.png` by `og/render.ts` in Chromium, never shipped itself.
+  The mark is 21.24's concept C (the same paths and colours as
+  `apps/web/src/components/brand-mark.tsx`), the wordmark is Outfit 600 from
+  this package's own font, and the colours are the page's dark theme
+  (direction G: ink navy, the accent blue, static blobs).
+-->
+<html lang="hr">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: 'Outfit Variable';
+        font-weight: 100 900;
+        src: url(../node_modules/@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2) format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+          U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Outfit Variable';
+        font-weight: 100 900;
+        src: url(../node_modules/@fontsource-variable/outfit/files/outfit-latin-ext-wght-normal.woff2) format('woff2');
+        unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+          U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+      body {
+        position: relative;
+        background: #0a1020;
+        color: #f1f5fb;
+        font-family: 'Outfit Variable', sans-serif;
+      }
+      .blob {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(90px);
+      }
+      .blob-a {
+        width: 620px;
+        height: 620px;
+        left: -160px;
+        top: -220px;
+        background: rgba(63, 160, 250, 0.32);
+      }
+      .blob-b {
+        width: 560px;
+        height: 560px;
+        right: -140px;
+        bottom: -260px;
+        background: rgba(124, 92, 250, 0.26);
+      }
+      .content {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 0 96px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 44px;
+      }
+      .mark {
+        width: 200px;
+        height: 200px;
+        flex: none;
+      }
+      .wordmark {
+        font-size: 148px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1;
+      }
+      .claim {
+        margin: 64px 0 0;
+        font-size: 40px;
+        font-weight: 500;
+        line-height: 1.2;
+        color: #c9d4e6;
+        white-space: nowrap;
+      }
+      .accent {
+        color: #3fa0fa;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="blob blob-a"></div>
+    <div class="blob blob-b"></div>
+    <div class="content">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 512 512" aria-hidden="true">
+          <rect width="512" height="512" rx="112" fill="#0F172A" />
+          <g fill="none" stroke-width="58">
+            <path stroke="#3FA0FA" d="M315 154a68 68 0 1 0-63 102" />
+            <path stroke="#FFF" d="M260 256a68 68 0 1 1-63 102" />
+          </g>
+          <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#FFF" stroke-opacity=".16" stroke-width="12" />
+        </svg>
+        <span class="wordmark">Smjenko</span>
+      </div>
+      <p class="claim">Raspored smjena, <span class="accent">turnus</span> i zamjene na jednom mjestu</p>
+    </div>
+  </body>
+</html>

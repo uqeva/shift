@@ -6,9 +6,12 @@
 # VITE_SUPABASE_URL and the page's inline scripts
 # (apps/web/src/lib/content-security-policy.ts). HSTS: one year, subdomains,
 # no preload. Cloudflare Pages reads the same file while it is still used.
+# X-Robots-Tag (story 21.28): the app and staging are never indexed; only the
+# public page (apps/landing) is meant for search.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), usb=(), browsing-topics=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Robots-Tag: noindex, nofollow
