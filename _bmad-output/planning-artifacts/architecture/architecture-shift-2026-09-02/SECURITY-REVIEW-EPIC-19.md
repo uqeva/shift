@@ -1,6 +1,6 @@
 # Security review checklist: Epic 19 (self-service signup)
 
-- **Status:** checklist, written by Architect pass 2 (AP2) on 2026-11-21. It is not a review result.
+- **Status:** checklist, written by Architect pass 2 (AP2) on 2026-11-21. **The D-S5 review ran on 2026-12-01 (story 22.6)** over 19.1–19.5 and 22.1–22.5: its result is the section *D-S5 review* at the end, row by row. Production signup stays shut until section H is complete and the founder says go.
 - **Used by:** the `security-review` of 19.1–19.5 that D-S5 requires before production opens (ratified 2026-11-21), and each 19.x story's code review for its own rows.
 - **Governing ADs:** AD-10, AD-11, AD-12, AD-16, AD-17 and AD-21–AD-25 in `ARCHITECTURE-SPINE.md`.
 - **This repository is public.** The review records findings and evidence. It never records host addresses, CIDRs, keys or tokens. **The founder decided on 2026-11-23 that it stays public** (free CI; nothing secret is in it).
@@ -134,13 +134,135 @@ Migration `0073_housekeeping_and_suspension.sql`. Beside the unrun DB files, the
 
 ## H. Production opening (D-S5): every box, then the founder's go
 
-1. A through G are reviewed, each with evidence, and nothing is open at high severity.
-2. The limits are verified on the production stack's own configuration: the production values of the Kong limits, the GoTrue limits and `signup_settings`.
-3. The Resend plan's volume has been checked against the D-S3 ceiling plus `notify` (D-S4's cost risk).
-4. Backups (20.7) and monitoring (20.8) run on production.
-5. The decision on a second factor for email identities is recorded (spine, Deferred). F1 (timing, if Kong cannot relay) and A10 (accepted denial of service) are decided.
-5a. Production restores only from production dumps; a staging dump would carry `signup_settings.open = true`.
-5b. **A terms and privacy link is on `/registracija`** (founder decision 2026-11-23, UX review O2). Required before production signup opens; staging shows none. Its text and URL are the founder's and legal's.
-5c. **Self-service founds only personal accounts** (founder decision 2026-12-01, AD-29). `create_organization` writes `personal = true` and takes no slug (pinned by the scaffold test); a personal organization refuses a second member and any team in the database (Q32); a personal fixture passes the full `rls-isolation` suite (D6). The review covers stories 22.1–22.5 as well as 19.1–19.5 (story 22.6).
-5d. **`VITE_CONTACT_EMAIL` and `VITE_LEGAL_BASE_URL` are set** for production's web build, and the landing is built with the founder's terms and privacy texts (AD-28 as amended 2026-12-01).
-6. **The founder says go.** Then, in this order: a reviewed PR lets production build with `VITE_SIGNUP_ENABLED`; the operator sets the production GoTrue environment and restarts auth; then the operator opens `signup_settings` by SQL. Closing again is the reverse order. `signup_settings.open = false` alone stops new accounts and organizations at once.
+- [ ] 1. A through G are reviewed, each with evidence, and nothing is open at high severity. *Reviewed 2026-12-01 (22.6, below): nothing open at high severity; checked once the cases 22.6 wrote unrun (D6, P6, P7) pass on CI.*
+- [ ] 2. The limits are verified on the production stack's own configuration: the production values of the Kong limits, the GoTrue limits and `signup_settings`.
+- [ ] 3. The Resend plan's volume has been checked against the D-S3 ceiling plus `notify` (D-S4's cost risk).
+- [ ] 4. Backups (20.7) and monitoring (20.8) run on production.
+- [ ] 5. The decision on a second factor for email identities is recorded (spine, Deferred). F1 (timing, if Kong cannot relay) and A10 (accepted denial of service) are decided.
+- [ ] 5a. Production restores only from production dumps; a staging dump would carry `signup_settings.open = true`.
+- [x] 5b. **A terms and privacy link is on `/registracija`** (founder decision 2026-11-23, UX review O2). Required before production signup opens; staging shows none. Its text and URL are the founder's and legal's. *Checked 2026-12-01 (22.5, #402):* the sentence and both links (`e2e/tests/auth/signup.spec.ts`, `apps/web/src/lib/legal.test.ts`); `require-config.mjs` refuses an open door without `VITE_LEGAL_BASE_URL` in any environment (`test/ci-scripts.test.ts`, 22.5). Live on production is H 5d.
+- [ ] 5c. **Self-service founds only personal accounts** (founder decision 2026-12-01, AD-29). `create_organization` writes `personal = true` and takes no slug (pinned by the scaffold test); a personal organization refuses a second member and any team in the database (Q32); a personal fixture passes the suite's isolation properties, enumerated from the catalog (D6, as 22.6 reinterprets it). The review covers stories 22.1–22.5 as well as 19.1–19.5 (story 22.6). *Checked by (2026-12-01):* `test/supabase-scaffold.test.ts` "founds only a personal account: personal = true, … and no slug answered (5c)"; `test/create-organization.test.ts` "a personal account holds one person" (CI green, #398); `test/personal-isolation.test.ts` (22.6, written unrun: **checked only once CI is green**).
+- [ ] 5d. **`VITE_CONTACT_EMAIL` and `VITE_LEGAL_BASE_URL` are set** for production's web build, and the landing is built with the founder's terms and privacy texts (AD-28 as amended 2026-12-01). *Checked by:* the operator, on production's own configuration after 20.9 (DEPLOY.md §9.15, *Before the go*). The code refuses what it can: production without a real `VITE_CONTACT_EMAIL` (`test/ci-scripts.test.ts`, 22.2), an open door without `VITE_LEGAL_BASE_URL` (22.5), and `build:production` of the landing with a missing or placeholder text, or a `[…]` blank left in one (`test/landing.test.ts`, 22.5). **Open:** the founder's texts still carry a blank effective date (spec 22.5, Verification).
+- [ ] 6. **The founder says go.** Then, in this order (DEPLOY.md §9.15): a reviewed PR lets production build with `VITE_SIGNUP_ENABLED`; the operator sets the production GoTrue environment and restarts auth; then the operator opens `signup_settings` by SQL. Closing again is the reverse order. `signup_settings.open = false` alone stops new accounts and organizations at once.
+
+## D-S5 review (story 22.6, 2026-12-01)
+
+The review of 19.1–19.5 **and** 22.1–22.5 that D-S5 requires (epic 19 retro A3), run against this checklist with the evidence in the repository, CI's green runs and staging's probes of 2026-11-25 (epic 19 retro, *A2 progress*). Short paths: SHS `test/self-hosted-stack.test.ts`, CO `test/create-organization.test.ts`, CA `test/claimless-account.test.ts`, SO `test/suspended-organization.test.ts`, PI `test/personal-isolation.test.ts`, DW `deferred-work.md`. Every DB and e2e file named runs in CI's pipeline, where a skipped case fails the run (`scripts/ci/assert-no-skipped.mjs`).
+
+**Verdicts:** PASS (evidence exists and ran: CI, or a staging probe); DEFERRED (an owner and a time are named; not a high-severity hole); FOUNDER (the row, or a finding on it, is the founder's to accept, with the recommended default in *Founder decisions* below). **Outcome:** of the 52 rows A–G, **42 PASS**, **5 DEFERRED** (A8, A9, B2, B9, G1), **4 FOUNDER** (A10, B8, C9, G2) and **1 PASS once CI is green** (D6, closed by this story with cases written unrun). Of epic 22's seven rows (P1–P7), 5 PASS and 2 PASS once CI is green (P6, P7). Nothing is open at high severity: each DEFERRED row has an owner before H 6 and is low or medium, and each FOUNDER row is an accepted-risk decision with its default below (FD-1 to FD-12; the FD prefix keeps them apart from rows F1–F4 and from H 5's "F1", which is row B2's timing fallback). The findings beside a passing row (E3's residuals, B5's banned-account timing) are founder items too.
+
+### A. The door
+
+| # | Verdict | Evidence |
+|---|---|---|
+| A1 | PASS | SHS "shuts the door by default, keeps it shut in production and opens it on staging alone"; compose `:-true`; `production.env.example` both `true` |
+| A2 | PASS | SHS "refuses any boolean that is not exactly true or false…" and "refuses a half-built open door and names the guard"; staging started open with no `auth-entrypoint:` refusal (retro A2 (b)) |
+| A3 | PASS | CA "holds the switch where no session role reaches it, closed by default"; 0066 `open … default false` |
+| A4 | PASS | `test/ci-scripts.test.ts` "refuses VITE_SIGNUP_ENABLED for production, whatever the job asks for"; lifting it is H 6's reviewed PR |
+| A5 | PASS | CA "refuses a closed door, a synthesized, malformed or unusable address and the ceiling with one answer, and writes nothing"; "lets the auth service alone execute the hook" |
+| A6 | PASS | CA "creates a username identity through POST /admin/users with the hook on…" |
+| A7a | PASS | SHS "limits the calendar feed to 120 a minute per client IP, on its own route only" |
+| A7 | PASS | SHS "limits the mail routes, the token and verify routes and create_organization per IP…"; staging: the 6th mail request, the 16th verify and the 11th `create_organization` answered Kong's 429 (retro A2 (f)) |
+| A8 | DEFERRED | The limiter half passes: SHS "refuses to start Kong trusting every address…"; staging proved per-client limits and ignored spoofed `X-Real-IP`, `X-Forwarded-For` and `Forwarded`. The audit half fails: `auth.audit_log_entries.ip_address` is empty (DW, *A8*). Owner: 20.9 (Kong also sets `X-Forwarded-For` on the auth routes, pinned by a render test), before H 6 |
+| A9 | DEFERRED | Set explicitly: `GOTRUE_RATE_LIMIT_EMAIL_SENT=${SHIFT_AUTH_EMAIL_PER_HOUR:-10}`, `GOTRUE_SMTP_MAX_FREQUENCY=60s` (SHS pins the compose). The budget against production's Resend plan plus `notify` is H 3, with production's key (20.9) |
+| A10 | FOUNDER | Production values: DEPLOY.md §9.15 (P-12). Alert: `signup-report.sql` daily (§9.10), which cannot tell one actor from many (DW, *signup-report*). AAAA: staging's names have none (DEPLOY.md §9.11); production's is 20.9's DNS. Also the relay's missing concurrency bound (DW, staging 2026-11-25) |
+
+### B. Anti-enumeration
+
+| # | Verdict | Evidence |
+|---|---|---|
+| B1 | PASS | Staging run 2: one status, body and header set per mail route for all four kinds (retro A2 (d)); SHS pins `KONG_HEADERS=off`; `test/signup-probe.test.ts` tests the probe |
+| B2 | DEFERRED | Kong answers before relaying (SHS "answers the mail routes itself, relays an email identity only, from a timer"); staging run 2 passed, spreads 0.4–1.0 ms, but run 1 failed the signup spread by 9 ms (read as noise at Kong's 0.1 CPU). Owner: the operator re-runs the probe on production before H 6 (DEPLOY.md §9.15); if it cannot pass, H 5's "F1" fallback is the founder's |
+| B3 | PASS | SHS "answers the mail routes itself, relays an email identity only…" and the Lua predicate's vector case |
+| B4 | PASS | SHS "is an allow-list under /auth/v1/: each route anchored, every other path and method Kong's 404"; the raw-path guard is a pre-function (DW, 19.1 review 1) |
+| B4a | PASS | SHS "passes verify only as a rebuilt {token_hash, type}…"; OTP bounds pinned (SHS; `supabase/config.toml`) |
+| B4b | PASS | SHS "refuses a PUT /user naming email or phone in any case, or unreadable, and passes a password change" |
+| B5 | PASS | Staging: `400 invalid_credentials`, one header set, for an unknown address and a wrong password on confirmed, unconfirmed and banned accounts (retro A2 (d)). Finding to the founder: a banned account's wrong-password refusal takes ~213 ms against ~101 ms for an unknown address (and ~950 ms for a live account), so it is ~110 ms SLOWER than an unknown address and tells that a deactivated account exists (DW, *B5, with B8*) |
+| B6 | PASS | Superseded by 22.1: no caller sends a slug. CO "writes `o-` and twelve of [a-z0-9], answers no slug, and never SLUG_UNAVAILABLE"; per-account limit (CO), per-IP limit (SHS) |
+| B7 | PASS | CO "takes no id or address, runs as the owner with an empty search path, and is authenticated's alone"; 0086 grants no `anon` path |
+| B8 | FOUNDER | Measured on staging: 840–900 ms (retro A2 (e)) |
+| B9 | DEFERRED | Fails today: `KONG_LOG_LEVEL=crit` drops `AUTH_MAIL_RELAY` (DW, *KONG_LOG_LEVEL*). Owner: the next change to Kong's relay; recommended in 20.9, before H 6 (low severity: GoTrue's log still shows the failure) |
+
+### C. Identity
+
+| # | Verdict | Evidence |
+|---|---|---|
+| C1 | PASS | `apps/web/src/features/auth/services/address.test.ts` (the SPA), CA (SQL), SHS (Kong's Lua), all on `test/fixtures/synthesized-addresses.json` |
+| C2 | PASS | `test/signup-account.test.ts` "refuses a direct rename as the admin, with 23514 SIGN_IN_IS_EMAIL"; `test/email-identity-rename.test.ts` (409, no auth call) |
+| C3 | PASS | `test/email-identity-rename.test.ts` "resetPassword never sends an address" |
+| C4 | PASS | `e2e/tests/auth/sign-in.spec.ts` (admin and member sign in on the stack whose door is open) |
+| C5 | PASS | As B4b |
+| C6 | PASS | `e2e/tests/auth/signup.spec.ts` "Potvrda sends nothing on load, and a dead link names no address"; staging: links verified by POST, single use (retro A2 (c)) |
+| C7 | PASS | SHS "builds every link on the site URL, which is the app origin"; `supabase/config.toml`; production's origin is 20.9's input |
+| C8 | PASS | `test/signup-account.test.ts` "nulls an email identity's hash when it is first confirmed, and nothing else" |
+| C9 | FOUNDER | Built: step 1 names the signed-in address before founding (`signup.spec.ts`). Open: the forwarded link and the already-signed-in device (DW, 19.2 entries) |
+
+### D. Creating an organization (a personal account, since 22.1)
+
+| # | Verdict | Evidence |
+|---|---|---|
+| D1 | PASS | CO catalog case: five arguments (0086), none an id or address, definer, `search_path=""`, `authenticated` only |
+| D2 | PASS | CO "refuses every caller it may not serve with one code, and counts none of them" |
+| D3 | PASS | CO "lets two concurrent calls from one account found exactly one organization" |
+| D4 | PASS | CO "answers TRY_LATER for a shut door, and writes the attempt", the attempts and ceiling cases; the advisory lock is source-pinned. A two-account concurrent ceiling case is still not written (low) |
+| D5 | PASS | CO "writes the organization and its Founding Admin, and nothing beyond annual leave"; `test/provisioning.test.ts` compares a personal and an operator-provisioned organization (22.1) |
+| D6 | PASS once CI is green | Closed by 22.6, reinterpreted (spec 22.6, Epic AC Deviations): PI founds a personal account through `create_organization`, fills it as a person does, and sweeps every public relation, every write verb, every executable function and Storage, outward against both seeded fixtures and inward from each one's admin and member. Written unrun; CI is its first run |
+| D7 | PASS | `test/supabase-scaffold.test.ts` (0071 block; 0086 "keeps 0071's path guard, lock, caller checks…") |
+
+### E. No organization, and suspension
+
+| # | Verdict | Evidence |
+|---|---|---|
+| E1 | PASS | CA's catalog sweep (tables, views, functions, Storage, the four Edge Functions) |
+| E2 | PASS | CA; `test/admin-auth-boundary.test.ts` "clearMustSetPassword clears the CALLER's first-sign-in flag, and nobody else's" |
+| E3 | PASS | SO (the sweep as a suspended admin, the hook, the feed, reminders, the claim). Residuals to the founder (DW, *suspension*) |
+| E4 | PASS | SO "lets no session role write suspended"; CO (`founded_by`, and `personal` since 22.1: no column grant, no policy) |
+
+### F. Housekeeping and the operator
+
+| # | Verdict | Evidence |
+|---|---|---|
+| F1 | PASS | `test/housekeeping.test.ts`; accepted by the founder 2026-11-23 |
+| F2 | PASS | `test/housekeeping.test.ts` "skips an account another transaction holds…" |
+| F3 | PASS | `test/housekeeping.test.ts` "is executable by no session role and scheduled daily at 03:15 UTC (F3)" |
+| F4 | PASS | SO "suspends and unsuspends by slug, changing that column alone…"; DEPLOY.md §9.10. Since 22.1 and 22.6 the operator also converts (§7.7) and erases (§7.8) a personal account, each by slug, each pinned by the scaffold and run in CO or PI |
+
+### G. Secrets and logs
+
+| # | Verdict | Evidence |
+|---|---|---|
+| G1 | DEFERRED | `test/key-hygiene.test.ts`. Staging's GoTrue and `notify` share one key (DW, 20.5 block). Owner: 20.9 gives production's GoTrue its own sending-only key (§9.15); the staging deviation is the founder's to accept |
+| G2 | FOUNDER | Staging's log search was clean of passwords, token hashes and links in every log but one: GoTrue's container log names the address (DW, *G2*) |
+| G3 | PASS | `test/coolify-deploy.test.ts`; the deploy action runs `check-bundle.mjs` |
+| G4 | PASS | SHS "sends the value as the COPY's one data row and in no statement, in every arming block" |
+| G5 | PASS | `test/shift-reminders.test.ts` "reads and writes nothing for a member whose account is banned or deleted…" |
+| G6 | PASS | Signed off by the founder 2026-11-23 |
+
+### Epic 22's additions (22.1–22.5, and 22.6's own)
+
+| # | Check | Verdict | Evidence |
+|---|---|---|---|
+| P1 | The definer founds only a personal account, with no caller slug (H 5c) | PASS | `test/supabase-scaffold.test.ts` "founds only a personal account: personal = true, … (5c)"; CO (CI green, #398) |
+| P2 | A personal account refuses a second member and any team, whoever writes, and `admin-auth` leaves no orphan account (Q32) | PASS | CO "a personal account holds one person" (own admin, owner, stranger in the policy's own words); `test/admin-auth-boundary.test.ts` "DELETES the account when a personal account refuses a second member" |
+| P3 | No session writes `personal`; only the operator turns it false, never true | PASS | CO catalog case; scaffold "gives the operator a one-way conversion by slug" |
+| P4 | The hidden-route guard is navigation, not a control: the control is P2 and RLS | PASS | `apps/web/src/router.test.ts` (every hidden route sends a personal account to *Danas*), `account-mode.test.ts` (an unread mode admits; only an organization read positively is sent away), `signup.spec.ts` (22.2) |
+| P5 | The contact and legal inputs are build inputs, never committed, refused for production when missing (H 5d) | PASS | `test/ci-scripts.test.ts` (22.2, 22.5); `test/landing.test.ts` "production refuses a missing, unreadable, empty, placeholder or in-repository text, naming the input" |
+| P6 | A personal account's emails and pushes name no organization and no slug | PASS once CI is green | `test/notify-reminder.test.ts` (render, bare `/prijava` since 22.6); `test/notify-boundary.test.ts` real-claim case (22.6, written unrun) |
+| P7 | Erasure on request deletes one personal account wholly, and nothing else (P-9) | PASS once CI is green | `supabase/operator/delete-personal-account.sql`; scaffold pin; PI's erasure cases (written unrun: the erasure, and each refusal but `ERASURE_INCOMPLETE`, which no consistent scene reaches); DEPLOY.md §7.8 |
+
+### Founder decisions (listed, not taken; each with the recommended default)
+
+| # | Decision | Recommended default |
+|---|---|---|
+| FD-1 | **A10**, the accepted denial of service: one actor can exhaust `accounts_per_day`, the email budget or the founding ceiling; IPv6 rotation in a /64; AAAA on production. The Auth mail budget (`SHIFT_AUTH_EMAIL_PER_HOUR`, 10) is stack-wide, so a signup burst also spends the pilot's password-recovery mail for that hour | Accept at P-12's limits, with the circuit breaker (`open = false`) and a daily `signup-report.sql` in the first weeks; **no AAAA** for production's app and API names at opening, as staging; extend the report (one actor from many) after the first weeks |
+| FD-2 | **B8**, the 840–900 ms sign-in timing of a known address, and B5's banned-account timing (~110 ms slower than an unknown address) | Accept both: they tell only that an address has (or had) an account, on the sign-in path alone; signup, recovery and resend stay uniform. The budget is a request per guess under Kong's token limit: at P-12's values up to 1440 guesses an hour (about 34,000 a day) per client address, more with IPv6 rotation (FD-1) |
+| FD-3 | **C9** and the already-signed-in device: a forwarded `/potvrda` link signs the recipient into the sender's account; a link opened on a signed-in device replaces that session | Accept as built: step 1 names the signed-in address before anything is created, and the sender's account holds nothing of the recipient's |
+| FD-4 | **The suspension residuals**: a suspended member's unexpired token can change its own password and flag; a device row survives a sign-out while suspended; an email already claimed may still go | Accept all three: bounded by the token's lifetime, the member's own account only, nothing of the organization |
+| FD-5 | **A second factor** for email identities (spine, Deferred) | None at opening; revisit before email identities hold an organization's admin role beyond a personal account |
+| FD-6 | **Epic 17's A3** (the Vault arming's log risk, reminders to a banned or deleted account) | Already decided 2026-11-23 and built (G4, G5): confirm it closed |
+| FD-7 | **The text-acceptance record**: nothing records which version of the terms and privacy notice an account accepted (DW, 22.5) | No per-account record at opening (P-8's sentence, no checkbox); the texts carry their effective date, and the founder keeps each published version with its date outside the repository (a step of §9.15, *Before the go*); revisit with legal |
+| FD-8 | **G2**: GoTrue's container log names the address on sign-ins and mail | Accept: host-local, root-only, rotated (10 MB × 3); name it in the privacy notice |
+| FD-9 | **G1 on staging**: GoTrue and `notify` share one Resend key | Accept on staging; production gives GoTrue its own key (§9.15) |
+| FD-10 | **Owners of the dev and operator items** this review deferred: A8's audit address, B9's relay log level, the production door's post-deploy assertion (DW, 19.1 entry), the relay's concurrency bound, B2's production probe, A9's mail budget against production's plan (H 3) | 20.9 (dev) and the operator, before H 6 (DEPLOY.md §9.15, *Before the go*) |
+| FD-11 | **Inputs** for H 5d and H 3 (and the erasure confirmation of DEPLOY.md §7.8, step 1): the terms and privacy texts with their effective date, the provider line, `VITE_CONTACT_EMAIL` (`info@<domain>`), `VITE_LEGAL_BASE_URL`, production's sending domain and GoTrue key, the Resend plan | As P-7, P-8 and §9.15 say |
+| FD-12 | **The go** (H 6) | After 20.9 and every box of H, in §9.15's order |

@@ -2,14 +2,14 @@
 title: 'Story 22.5: The public page offers Besplatno za sebe, and the terms and privacy are linked'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 baseline_commit: '5d5bb3918d4272992d2e887fef70fe5e5473c532'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-22-context.md'
 ---
 
-Status: in-review (built, CI pending; no PR yet). Spec auto-approved on an unattended run. Baseline `origin/main` with 22.4 merged (#401, `5d5bb391`). Touches `hr.json` (hot), so it runs after 22.4's merge and alone. No migration, no DB test, no e2e change.
+Status: done. PR #402, squash `4095e32b`, merged 2026-12-01 with `CI passed` green on its first and only run (46720634722, head `f5a3a66c`); no fix was pushed for CI. Spec auto-approved on an unattended run. Baseline `origin/main` with 22.4 merged (#401, `5d5bb391`). Touches `hr.json` (hot), so it runs after 22.4's merge and alone. No migration, no DB test, no e2e change.
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
 
@@ -80,7 +80,7 @@ Placeholder mark: `Privremeni tekst, nije za objavu` (case-blind), carried by bo
 
 **Review 1 (Blind Hunter, Epic AC Auditor; 2026-12-01).** The Epic AC Auditor found all four epic ACs met and no unlisted deviation. The Blind Hunter's findings were triaged; patched: a link's `href` is held from the emphasis pass (an address with `_`); an ordered list starts only after a blank line, so a Croatian ordinal date inside a paragraph stays text; a setext underline is refused; links are limited to `mailto:` and the site's three pages; production refuses a `[…]` blank left to fill (the founder's texts' `[datum]` is now refused, naming the line); the in-repository guard compares realpaths on both sides; a supplied text carrying the mark counts as a placeholder; no underlined space inside the legal links; the placeholder privacy title is *Izjava o privatnosti*; the probe pins `/privatnost/` as 404; the Chromium check is told which build it checks (`LANDING_EXPECT_SIGNUP`); DEPLOY §9.14 states the renderer's subset and the order (landing before `VITE_LEGAL_BASE_URL`). Deferred: an acceptance record of which texts an account accepted (`deferred-work.md`, for the founder with 22.6). Rejected: one i18n key with slots (the sweeps count literal `t()` keys), the hero's *vi* beside *Za tvrtke: javi se* (the epic's copy), SEO tags for the legal pages, stacked tables (the founder's tables are three columns and wrap within 320 px), an OIB check on the provider line, and the existing footer's contact sentence (accurate for the page). After the patches every command above was re-run green, and both the plain and the signup-open images were probed and Chromium-checked again (14 and 14 passed) and removed.
 
-Not run locally (STRICT rules): the app e2e (the new `/registracija` sentence assertions in `e2e/tests/auth/signup.spec.ts` are written unrun; CI is their gate), and no DB test changed.
+Not run locally (STRICT rules): the app e2e (the new `/registracija` sentence assertions in `e2e/tests/auth/signup.spec.ts` were written unrun; CI run 46720634722 of PR #402 passed them in its e2e job), and no DB test changed.
 
 Coverage of the matrix: rows 1 to 5 are `test/landing.test.ts` (the legal-pages and renderer describes); row 6 is its doors describe and the Chromium check; row 7 is `apps/web/src/lib/legal.test.ts` and the e2e step; row 8 is `test/ci-scripts.test.ts` (the 22.5 case) and `test/coolify-deploy.test.ts`.
 

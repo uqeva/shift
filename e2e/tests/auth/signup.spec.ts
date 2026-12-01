@@ -367,6 +367,44 @@ test('a personal account sets up its own shifts, turnus and a single day on Moj 
   }
 });
 
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('a personal account’s phone bar holds its own four places, and Više the rest and the contact line (story 22.6, the 22.2 deferral)', async ({ page, loginPage }) => {
+    // A signup, a founding and a sheet: past the default 30 s, as 22.2's case is.
+    test.slow();
+    const address = `e2e-personal-phone-${randomUUID()}@example.com`;
+    try {
+      await signUpAndConfirm(page, loginPage, address);
+      await loginPage.fillSetup();
+      await loginPage.setupSubmit.click();
+      await expect(page).toHaveURL('/moj-turnus');
+
+      // UX-DR87 (PERSONAL_PHONE_TABS): Danas, Kalendar, Sati, Godišnji, and Više.
+      for (const name of [hr.nav.danas, hr.nav.kalendar, hr.nav.sati, hr.nav.godisnji]) {
+        await expect(loginPage.navigationLink(name, { exact: true })).toBeVisible();
+      }
+      // Exactly those four: Moj turnus and Postavke are in Više, never a fifth tab.
+      for (const name of [hr.nav.zaOdluku, hr.nav.ljudi, hr.nav.mojTurnus, hr.nav.postavke]) {
+        await expect(loginPage.navigationLink(name, { exact: true })).toHaveCount(0);
+      }
+
+      // Više: Moj turnus and Postavke, none of an organization's places, and the contact line.
+      await loginPage.moreButton.click();
+      await expect(loginPage.moreSheet).toBeVisible();
+      for (const name of [hr.nav.mojTurnus, hr.nav.postavke]) {
+        await expect(loginPage.moreSheet.getByRole('link', { name, exact: true })).toBeVisible();
+      }
+      for (const name of [hr.nav.rucniRaspored, hr.nav.povijestPromjena, hr.nav.timoviIRaspored, hr.nav.organizacija]) {
+        await expect(loginPage.moreSheet.getByRole('link', { name, exact: true })).toHaveCount(0);
+      }
+      await expect(loginPage.moreSheet.getByRole('link', { name: hr.signup.business, exact: true })).toHaveAttribute('href', /^mailto:/);
+    } finally {
+      await removeSignup(address);
+    }
+  });
+});
+
 test('an unconfirmed sign-in is offered a new link, which lands on the neutral screen (story 19.3)', async ({ page, loginPage }) => {
   const address = `e2e-unconfirmed-${randomUUID()}@example.com`;
   const signupPassword = `e2e-${randomUUID()}`;
