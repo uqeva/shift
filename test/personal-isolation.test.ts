@@ -152,11 +152,21 @@ async function preparedCalls(client: Client, target: string): Promise<Prepared[]
   for (const callable of all) {
     if (unsweepable(callable) !== null) continue;
     if (!callable.types.includes('uuid') && !callable.kinds.includes('c')) continue;
-    prepared.push({
-      callable,
-      real: await argumentsFor(client, callable, target, true),
-      absent: await argumentsFor(client, callable, target, false),
+    const real = await argumentsFor(client, callable, target, true);
+    const absent = await argumentsFor(client, callable, target, false);
+    // THE ABSENT CALL KEEPS THE REAL CALL'S EQUALITIES (CI run of #403): two
+    // parameters fed from one table get the same real row (`replace_conflict_member`'s
+    // `p_member_id` and `p_replacement_id`), which a function may refuse for
+    // being equal (23514) before it looks the ids up. Two different random ids
+    // would reach a different check (23503), so the calls would differ by the
+    // arguments' shape, not by whether the ids exist. Equal real ids get one
+    // absent id, so only existence differs between the two calls.
+    real.values.forEach((value, index) => {
+      if (value === null || callable.types[index] !== 'uuid') return;
+      const first = real.values.indexOf(value);
+      if (first < index) absent.values[index] = absent.values[first] ?? null;
     });
+    prepared.push({ callable, real, absent });
   }
   return prepared;
 }
