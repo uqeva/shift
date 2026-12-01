@@ -3558,6 +3558,39 @@ found no violation and no failed request. `dvd-mladost`'s verifier reports 0
 mismatches as a dispatcher, and the one known hand edit as the admin.
 `shift-ops jobs-check staging`, run 21 minutes after the restart, passed
 every check (no failed call in the window).
+**Refreshed again 2026-12-01** to `main` (epic 22, personal accounts, through
+22.6): staging stood at `0085`. A `pre-migration` backup (§9.12); `main`'s
+compose unchanged since the 2026-11-25 `PATCH` and every `content:` file
+matching the one Coolify wrote, so no `PATCH` and no storage update;
+migrations `0086` and `0087` pushed over the loopback and `check-migrations`
+clean (87 agree); a new functions image (probed with
+`probe-functions-image.sh`) and a new `shift-web` built with two new inputs,
+`VITE_CONTACT_EMAIL` (`info@<domain>`) and `VITE_LEGAL_BASE_URL` (the public
+landing's origin `https://<domain>`, which serves `/uvjeti-koristenja` and
+`/privatnost`), because the door is open (§8.2). `require-config.mjs
+--environment staging` accepted the inputs before the build;
+`check-bundle.mjs` read 28 files, none secret-shaped, and
+`probe-web-image.sh` passed. The web application was deployed first and the
+service restarted after it (`?latest=true`); GoTrue logged no
+`auth-entrypoint:` line and did not restart, and the functions container runs
+the new image. The checks below passed, unchanged from the last refresh, and
+the CSP sweep found no violation and no failed request. End to end, against
+Resend's test inbox only: `/registracija` showed the contact line (a
+`mailto:` to the contact address) and both legal links on the landing's
+origin; a signup to `delivered+personal@resend.dev` answered 200; a signup
+link generated through GoTrue's admin API (`type: signup` with NO password:
+with one, GoTrue takes the address for new and fails on the existing
+unconfirmed account's unique email, 500) opened `/potvrda`, whose form saved
+a password and reached `/postavljanje`; founding landed on `/moj-turnus` with
+the personal navigation (*Danas*, *Kalendar*, *Sati*, *Godišnji*, *Moj
+turnus*, *Postavke*; no *Ljudi*, no *Za odluku*) and the contact line in the
+sidebar, with no CSP violation and no failed request. That account was then
+erased with `supabase/operator/delete-personal-account.sql` (5 rows, 6
+history entries, 1 attempt, 1 account), which first refused a missing slug
+(`ORGANIZATION_SLUG_MISSING`) and `dvd-demo` (`ORGANIZATION_NOT_PERSONAL`).
+`dvd-mladost`'s verifier reports 0 mismatches as a dispatcher.
+`shift-ops jobs-check staging`, run 22 minutes after the restart, passed
+every check (no failed call in the window).
 
 **What exists in Coolify.** A project `shift` with an environment `staging`
 (the founder's choice; the epic had named a project `shift-staging`), holding:
