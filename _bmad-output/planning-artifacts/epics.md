@@ -4205,3 +4205,32 @@ So that I recognize the sender, act in one tap, and know where to turn email off
 **Given** the properties the earlier stories pinned
 **When** this ships
 **Then** each Auth link is still `{{ .SiteURL }}/potvrda?token_hash={{ .TokenHash }}&type=<type>` and nothing else, the committed local templates equal the build, the mark is served by the web image with the security headers and kept out of the worker's precache, the push payload is unchanged in shape, and no log line gains an address, a token or a body
+
+### Story 21.28: *Smjenko* is found by search engines (*Smjenko se nalazi na tražilicama*)
+
+As someone searching in Croatian for an app to plan shifts,
+I want the public page to be found for what I type and to look right when it is shared,
+So that a department or a security company that searches "raspored smjena" or "turnus" finds *Smjenko*, and nobody ever finds the app or staging.
+
+**Depends on:** 21.21 (the page and its image), 21.24 (the mark). **Blocked on:** nothing to build. The Search Console verification (a DNS TXT record in Cloudflare) and the sitemap submission are the founder's steps, after the apex is live. Added on the founder's request of 2026-11-26 ("SEO for the public landing page"). Amends AD-28. No migration and no new server function.
+
+**Acceptance Criteria:**
+
+**Given** `apps/landing` built with a fourth build input, `LANDING_CANONICAL_URL` (the apex origin, never committed: a placeholder in a plain build; refused in production when it is missing, a placeholder, reserved, a loopback, not a bare origin, or a `www.` host), and a fifth, `LANDING_INDEXABLE` (set to `1` for production's page only)
+**When** the page is read
+**Then** its Croatian `<title>` and meta description name the search intent (*raspored smjena*, *turnus*, *evidencija smjena*, DVD and *vatrogasci*, *zaštitari*, an app for shifts), it links `rel="canonical"` to the apex, and it carries Open Graph and Twitter card tags with absolute URLs from that input, the image being a 1200×630 PNG drawn from the brand (mark C, *Smjenko* and a one-line claim) and served by the image
+**And** it carries one JSON-LD data block (`SoftwareApplication`: name, `BusinessApplication`, `Web`, description, no offers; and `Organization`), the CSP is unchanged and allows nothing executable, and the page still has no executable script, `lang="hr"`, one `h1`, headings in order, descriptive link text and `alt` on every image, within the 150 kB first view
+
+**Given** the image
+**When** a crawler asks for `/robots.txt` and `/sitemap.xml`
+**Then** `robots.txt` allows everything and, on the indexable page, names the sitemap at the canonical origin, and `sitemap.xml` lists the one page with its build date as `lastmod`
+**And** a page built without `LANDING_INDEXABLE` (staging, or a forgotten flag) carries `<meta name="robots" content="noindex, nofollow">` and names no sitemap, so a staging page never reaches search
+**And** a request whose `Host` starts with `www.` is answered `301` to the canonical origin with the same path and query, with every security header
+
+**Given** `apps/web` (staging and production)
+**When** any path is served
+**Then** every answer carries `X-Robots-Tag: noindex, nofollow` and the page carries `<meta name="robots" content="noindex, nofollow">`, so neither the app nor staging is indexed
+
+**Given** DEPLOY.md
+**When** this ships
+**Then** §9.14 says how the image is built with its inputs, how `www.` reaches the image and is redirected, and what the founder does for Search Console (the DNS TXT verification in Cloudflare and the sitemap submission), and no domain, host or address is committed

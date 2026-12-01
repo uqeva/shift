@@ -3907,7 +3907,7 @@ Notifications; the founder's, when one exists (`deferred-work.md`).
 7. **Recovered?** The next run closes the issue; run the workflow by hand to
    confirm at once. Write what happened in the issue before it closes.
 
-### 9.14 The public page: the `shift-landing` image (story 21.21)
+### 9.14 The public page: the `shift-landing` image (stories 21.21, 21.28)
 
 Smjenko's public page (AD-28) is its own static image, `shift-landing`
 (`deploy/landing/Dockerfile`), beside `shift-web` and independent of it: one
@@ -3922,18 +3922,26 @@ unchanged.
 | `LANDING_APP_URL` | `https://app.<domain>` (staging: `https://staging.<domain>`) | the *Prijava* link |
 | `LANDING_CONTACT_EMAIL` | `info@<domain>` (the founder's decision of 2026-11-25; delivered by Cloudflare Email Routing) | *Javi se*: shown as text and as a `mailto:` link |
 | `LANDING_SIGNUP_URL` | unset | *Registriraj se* is drawn only when it is set; set it only once production signup opens (D-S5) |
+| `LANDING_CANONICAL_URL` | `https://<domain>` (staging: the staging page's own hostname) | story 21.28: the page's own public origin. The canonical link, the Open Graph and Twitter URLs, the JSON-LD, `robots.txt`, `sitemap.xml` and the image's `www.` redirect all use it. A bare origin (no path, query or fragment) whose host does not start with `www.` |
+| `LANDING_INDEXABLE` | `1` in production only; unset on staging | story 21.28: unset (or `0`), the page carries `<meta name="robots" content="noindex, nofollow">`; `1` makes it `index, follow`. The safe failure is a page search does not show, never a staging page in search. Any other value is refused |
 
 ```bash
 pnpm --filter @shift/landing build             # placeholders (example.invalid), as CI builds it
 LANDING_APP_URL=https://app.<domain> \
 LANDING_CONTACT_EMAIL=info@<domain> \
+LANDING_CANONICAL_URL=https://<domain> \
+LANDING_INDEXABLE=1 \
   pnpm --filter @shift/landing build:production # refuses a missing, invalid or placeholder input
 docker build -f deploy/landing/Dockerfile -t shift-landing:<environment>-<sha> .
 bash scripts/ci/probe-landing-image.sh shift-landing:<environment>-<sha> apps/landing/dist
 ```
 
 `build:production` refuses, naming the input and leaving `dist` as it was: a
-missing `LANDING_APP_URL` or `LANDING_CONTACT_EMAIL`; in any URL or the
+`LANDING_INDEXABLE` other than unset, empty, `0`, `1`, `true` or `false`
+(trimmed, any case); a
+missing `LANDING_APP_URL`, `LANDING_CONTACT_EMAIL` or `LANDING_CANONICAL_URL`;
+a canonical URL that is not a bare origin or whose host starts with `www.`
+(the image redirects `www.` to it, so it would loop); in any URL or the
 address's domain, a reserved name (`.invalid`, `.test`, `.example`,
 `.localhost`, `example.com`, `example.org`, `example.net` and their
 subdomains, a trailing dot ignored) or a loopback (`localhost`, `127.0.0.0/8`,
@@ -3967,6 +3975,8 @@ the founder's later decision, made in `security-headers.conf`, the probe and
 | --- | --- |
 | `/`, `/index.html` | `200`, `no-cache` |
 | `/favicon.svg`, `/favicon.ico`, `/apple-touch-icon-180x180.png` | `200`, `no-cache` |
+| `/robots.txt`, `/sitemap.xml`, `/og-image.png` (story 21.28) | `200`, `no-cache` |
+| any path with a `Host` starting with `www.` (story 21.28) | `301` to `LANDING_CANONICAL_URL`'s origin, path and query kept |
 | `/assets/<hashed>` (the stylesheet, the two fonts) | `200`, `public, max-age=31536000, immutable` |
 | anything else, `/assets/` and `/404.html` included | the 404 page with `404`, `no-cache` (no SPA fallback) |
 
@@ -3976,6 +3986,68 @@ page on the runner's loopback in Chromium (`apps/landing/check/page.spec.ts`):
 axe at 320 and 1280 px in both themes, no request to another origin, no
 cookie, no console error, no horizontal scroll, 44 px links, and the first view
 under 150 kB transferred. It pushes nothing.
+
+**Search and sharing (story 21.28).** The page's Croatian title and
+description name what people search for (*raspored smjena*, *turnus*,
+*evidencija smjena*, DVD and *vatrogasci*, *zaštitari*). It links
+`rel="canonical"` to `LANDING_CANONICAL_URL`, carries Open Graph and Twitter
+card tags whose image is `/og-image.png` (1200 x 630, the mark, *Smjenko* and a
+one-line claim; redrawn with `pnpm --filter @shift/landing og-image`, which
+renders `apps/landing/og/og-image.html` in Playwright's Chromium, and
+committed), and one JSON-LD block (`SoftwareApplication` and `Organization`).
+JSON-LD is data, `type="application/ld+json"`, which no browser runs, so the
+CSP above is unchanged and still allows no script. `robots.txt` allows
+everything and names `<canonical>/sitemap.xml`; the sitemap lists the one page
+with the build's date as `lastmod`, so rebuilding the image refreshes it.
+
+**`www.` is redirected by the image.** The build writes the nginx lines
+(`dist/_server/www-redirect.conf`, from `LANDING_CANONICAL_URL`); the
+Dockerfile moves them into the config, out of the web root. Any request whose
+`Host` starts with `www.` gets `301` to `https://<domain>` with the same path
+and query, with every security header. For it to reach the image, the
+operator:
+
+1. adds the DNS record `www.<domain>` beside the apex one (an `A` record to
+   the server's public IPv4, DNS-only, as the other names, §9.11), which is
+   the founder's step in Cloudflare;
+2. lists BOTH `https://<domain>` and `https://www.<domain>` as the domains of
+   the production `shift-landing` application in Coolify (comma-separated),
+   so Traefik routes and certifies both to the same container, and leaves the
+   application's www redirect *Direction* at *Allow www & non-www* (no
+   redirect): a Traefik redirect on top of the image's 301 can loop;
+3. after the deploy, checks `curl -sI https://www.<domain>/x?y=1` answers
+   `301` with `Location: https://<domain>/x?y=1` (which also proves the
+   `www.` certificate was issued), `curl -sIL http://www.<domain>/` ends on
+   `https://<domain>/` with `200`, and `curl -sI https://<domain>/` answers
+   `200`.
+
+No Traefik redirect middleware is needed. On staging the same holds for a
+`www.` hostname, but a staging page is never given one.
+
+**The app and staging are never indexed.** `shift-web` sends `X-Robots-Tag:
+noindex, nofollow` on every answer (`apps/web/public/_headers`, rendered into
+the image as every other header, §9.7) and its page carries `<meta
+name="robots" content="noindex, nofollow">`. It has no `robots.txt` that
+disallows crawling, on purpose: a crawler that may not fetch a page never sees
+its `noindex`. A staging `shift-landing` page is built with staging's own
+`LANDING_CANONICAL_URL` and WITHOUT `LANDING_INDEXABLE`, so it says
+`noindex, nofollow` and never claims the apex. Only production's build sets
+`LANDING_INDEXABLE=1`.
+
+**Search Console (the founder's steps, after the apex is live).** Nothing in
+the repository registers the site. The founder:
+
+1. opens Google Search Console, adds a **Domain** property for `<domain>`, and
+   copies the `google-site-verification=…` TXT value it shows;
+2. adds that value in Cloudflare as a `TXT` record on the apex `<domain>`
+   (DNS-only; it changes nothing else), waits for it to resolve and presses
+   *Verify*;
+3. under *Sitemaps*, submits `https://<domain>/sitemap.xml`;
+4. optionally, does the same in Bing Webmaster Tools (it can import the
+   property from Search Console).
+
+The verification value is not a secret, but it is not committed either: the
+repository names no domain.
 
 **The inputs are baked in.** The page is static, so each image holds its
 environment's addresses. Staging's image is never promoted to production:
@@ -4001,8 +4073,26 @@ HTTPS forced, `--read-only --tmpfs /tmp`, 64 MiB, 0.1 CPU (as `shift-web`).
 
 **Production (after 20.9).** A second Coolify application in production,
 from GHCR as `shift-web` is, built with production's inputs, serving the apex
-`https://<domain>` with `https://www.<domain>` redirected to it (a Traefik
-redirect in Coolify). It needs the apex DNS record, which is the founder's
+`https://<domain>` and `https://www.<domain>` (the image redirects `www.` to the
+apex, above). It needs the apex DNS record, which is the founder's
 step: an `A` record for `<domain>` (and one for `www.<domain>`) to the
 server's public IPv4, DNS-only, as the other names (§9.11). Nothing in the
 repository names the domain or the address.
+
+**Redeploying the page after a change (story 21.28 onwards).** Build from the
+commit with the environment's inputs, probe, then deploy as above:
+
+```bash
+LANDING_APP_URL=https://app.<domain> \
+LANDING_CONTACT_EMAIL=info@<domain> \
+LANDING_CANONICAL_URL=https://<domain> \
+LANDING_INDEXABLE=1 \
+  pnpm --filter @shift/landing build:production   # staging: its own URLs, no LANDING_INDEXABLE
+docker build -f deploy/landing/Dockerfile -t shift-landing:<environment>-<sha> .
+bash scripts/ci/probe-landing-image.sh shift-landing:<environment>-<sha> apps/landing/dist https://<domain>
+```
+
+The probe's third argument is the origin the build was meant to have: it
+fails when the page's canonical link differs, then checks the sitemap, the
+`robots.txt` (a sitemap line exactly when the page is indexable) and the
+`www.` redirect against it.

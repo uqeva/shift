@@ -38,9 +38,10 @@ mapfile -t expected < <(awk '
     print name ": " value
   }
 ' "$dist/_headers")
-# The block must hold today's five headers and the build's policy (enforced
-# since 20.5; either name is a policy), whatever else it holds.
-for named in X-Content-Type-Options Referrer-Policy X-Frame-Options Permissions-Policy Strict-Transport-Security; do
+# The block must hold today's six headers (X-Robots-Tag since story 21.28: the
+# app is never indexed) and the build's policy (enforced since 20.5; either
+# name is a policy), whatever else it holds.
+for named in X-Content-Type-Options Referrer-Policy X-Frame-Options Permissions-Policy Strict-Transport-Security X-Robots-Tag; do
   printf '%s\n' "${expected[@]}" | grep -q "^$named: " \
     || { echo "FAIL  $dist/_headers has no $named line"; exit 1; }
 done

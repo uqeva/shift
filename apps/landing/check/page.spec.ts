@@ -16,7 +16,8 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
  *   - no horizontal scroll, and every link is a 44 px target;
  *   - the first view, fonts included, is under 150 kB transferred.
  *
- * The 404 page is checked at both widths too. The page has no script, so axe
+ * The 404 page is checked at both widths too. The page has no executable
+ * script (story 21.28: its one script element is JSON-LD data), so axe
  * is run through Playwright's evaluate (DevTools' own channel, which the
  * page's policy does not govern), never through an injected `<script>`.
  */
@@ -142,6 +143,12 @@ for (const width of WIDTHS) {
       expect(background, 'the page background').toBe(theme === 'light' ? 'oklch(0.9446 0.012 259.82)' : 'oklch(0.1765 0.0346 267.28)');
       // The app's own font, from this origin.
       expect(await page.evaluate(() => document.fonts.check('600 16px "Outfit Variable"', 'ščćžđ'))).toBe(true);
+      // Story 21.28: the only script element is the JSON-LD data block, and it
+      // parses; the CSP refused nothing (no console error, below).
+      const scripts = await page.evaluate(() => [...document.scripts].map((script) => ({ type: script.type, text: script.text })));
+      expect(scripts.map((script) => script.type)).toEqual(['application/ld+json']);
+      expect(() => JSON.parse(scripts[0]!.text) as unknown).not.toThrow();
+      await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
 
       expect([...run.origins], 'requested origins').toEqual([own]);
       expect(run.failures, 'failed requests').toEqual([]);

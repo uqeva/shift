@@ -1,19 +1,38 @@
 <!doctype html>
 <!--
-  STORY 21.21 (AD-28). Smjenko's public page, written by hand. No script, no
-  inline handler, no `style` attribute and no origin but the three build
+  STORY 21.21 (AD-28). Smjenko's public page, written by hand. No executable
+  script, no inline handler, no `style` attribute and no origin but the build
   inputs: `build.ts` fills each `{{…}}` (HTML-escaped) and keeps the signup
   block only when LANDING_SIGNUP_URL is set. test/landing.test.ts holds it.
+  STORY 21.28. The title, description, robots, canonical, Open Graph and
+  Twitter tags come from build.ts (PAGE_TITLE, PAGE_DESCRIPTION,
+  LANDING_INDEXABLE, LANDING_CANONICAL_URL), and the one
+  `application/ld+json` block is data a browser never runs.
 -->
 <html lang="hr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Smjenko · raspored smjena za DVD-ove, zaštitarske tvrtke i svaki posao u smjenama</title>
-    <meta
-      name="description"
-      content="Smjenko slaže turnus, vodi zamjene, godišnje i sate, a svatko svoj raspored vidi na mobitelu. Za dobrovoljna vatrogasna društva, zaštitarske tvrtke i svaki posao u smjenama."
-    />
+    <title>{{TITLE}}</title>
+    <meta name="description" content="{{DESCRIPTION}}" />
+    <meta name="robots" content="{{ROBOTS}}" />
+    <link rel="canonical" href="{{CANONICAL_URL}}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="hr_HR" />
+    <meta property="og:site_name" content="Smjenko" />
+    <meta property="og:title" content="{{TITLE}}" />
+    <meta property="og:description" content="{{DESCRIPTION}}" />
+    <meta property="og:url" content="{{CANONICAL_URL}}" />
+    <meta property="og:image" content="{{OG_IMAGE_URL}}" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="{{OG_IMAGE_ALT}}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="{{TITLE}}" />
+    <meta name="twitter:description" content="{{DESCRIPTION}}" />
+    <meta name="twitter:image" content="{{OG_IMAGE_URL}}" />
+    <meta name="twitter:image:alt" content="{{OG_IMAGE_ALT}}" />
     <meta name="color-scheme" content="light dark" />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#E8EDF5" media="(prefers-color-scheme: light)" />
@@ -23,6 +42,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <link rel="preload" href="{{FONT_PRELOAD}}" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="{{STYLESHEET}}" />
+    <script type="application/ld+json">
+      {{JSON_LD}}
+    </script>
   </head>
   <body>
     <a class="skip-link" href="#sadrzaj">Preskoči na sadržaj</a>
@@ -108,7 +130,8 @@
           <li class="card">
             <h3>Sati i izvoz</h3>
             <p>
-              Sati po danu i noći za svakoga, po mjesecu i za cijelu godinu, s izvozom u Excel i PDF za obračun.
+              Evidencija smjena i sati po danu i noći za svakoga, po mjesecu i za cijelu godinu, s izvozom u Excel
+              i PDF za obračun.
             </p>
           </li>
           <li class="card">
@@ -134,7 +157,7 @@
         <ul class="cards audience">
           <li class="card">
             <h3>Dobrovoljna vatrogasna društva</h3>
-            <p>Dežurstva po timovima, dan i noć, i jasno tko je u smjeni kad stigne poziv.</p>
+            <p>Dežurstva vatrogasaca po timovima, dan i noć, i jasno tko je u smjeni kad stigne poziv.</p>
           </li>
           <li class="card">
             <h3>Zaštitarske tvrtke</h3>

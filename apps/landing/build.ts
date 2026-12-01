@@ -4,11 +4,21 @@
  *   node build.ts                 placeholders (`example.invalid`) for any input not set
  *   node build.ts --production    refuses a missing, invalid or placeholder input
  *
- * Three build inputs, none committed (the repository is public):
+ * Four build inputs, none committed (the repository is public):
  *   - `LANDING_APP_URL`        the *Prijava* link, the app's origin;
  *   - `LANDING_CONTACT_EMAIL`  *Javi se*, shown as text and as a `mailto:`;
  *   - `LANDING_SIGNUP_URL`     *Registriraj se*, drawn only when set (D-S5;
- *                              unset by default, in production too).
+ *                              unset by default, in production too);
+ *   - `LANDING_CANONICAL_URL`  story 21.28: the page's own public origin (the
+ *                              apex), a bare origin whose host is not `www.`:
+ *                              the canonical link, Open Graph and Twitter
+ *                              tags, the JSON-LD, `robots.txt`, `sitemap.xml`
+ *                              and the image's `www.` redirect;
+ *   - `LANDING_INDEXABLE`      story 21.28: `1` (or `true`) only for the
+ *                              production page. Unset, empty, `0` or `false`,
+ *                              the page says `noindex, nofollow`, so a staging
+ *                              page (or a forgotten flag) never reaches search:
+ *                              the safe failure is a page search does not show.
  *
  * A URL is `https:`, or plain `http:` to a loopback host outside production,
  * with no user name or password. An address is `local@domain.tld` (no `%`, no
@@ -27,7 +37,11 @@
  *
  * The output: `index.html` and `404.html`, the stylesheet and both Outfit
  * subsets under `/assets/` with a content hash in their names (served
- * immutable), and the three icons copied byte-identical from `apps/web/public`.
+ * immutable), the three icons copied byte-identical from `apps/web/public`,
+ * and (story 21.28) `og-image.png` copied from `src/`, `robots.txt`,
+ * `sitemap.xml` (its `lastmod` the build's UTC date) and
+ * `_server/www-redirect.conf`, the nginx lines the image moves out of the web
+ * root (deploy/landing/Dockerfile) so `www.` is sent to the canonical origin.
  * No dependency: Node's own `fs`, `path` and `crypto`.
  */
 import { createHash } from 'node:crypto';
@@ -41,7 +55,22 @@ export const PLACEHOLDER_HOST = 'example.invalid';
 export const PLACEHOLDERS = {
   LANDING_APP_URL: `https://app.${PLACEHOLDER_HOST}/`,
   LANDING_CONTACT_EMAIL: `kontakt@${PLACEHOLDER_HOST}`,
+  LANDING_CANONICAL_URL: `https://${PLACEHOLDER_HOST}/`,
 } as const;
+
+/**
+ * Story 21.28: what a search result and a shared link show. One source for
+ * the `<title>`, the meta description, the Open Graph and Twitter tags and the
+ * JSON-LD, so they never drift apart. Croatian, on the search intent.
+ */
+export const PAGE_TITLE = 'Raspored smjena i turnus za DVD-ove i zaštitare · Smjenko';
+export const PAGE_DESCRIPTION =
+  'Smjenko je aplikacija za raspored smjena: turnus, evidencija smjena, zamjene, godišnji i sati. Za DVD-ove i vatrogasce, zaštitare i svaki posao u smjenama.';
+/** The Open Graph image: 1200 x 630, rendered from the brand by `og/render.ts`. */
+export const OG_IMAGE = 'og-image.png';
+export const OG_IMAGE_ALT = 'Smjenko: znak i natpis Raspored smjena, turnus i zamjene na jednom mjestu';
+/** Written into the build, moved out of the web root by the image. */
+export const REDIRECT_FILE = join('_server', 'www-redirect.conf');
 
 /** The two Outfit subsets the app ships (`@fontsource-variable/outfit` 5.3.0). */
 export const FONT_FILES = ['outfit-latin-wght-normal.woff2', 'outfit-latin-ext-wght-normal.woff2'] as const;
@@ -79,6 +108,10 @@ export interface LandingInputs {
   readonly appUrl: string;
   readonly contactEmail: string;
   readonly signupUrl: string | null;
+  /** The canonical origin with its trailing slash, e.g. `https://<domain>/`. */
+  readonly canonicalUrl: string;
+  /** Story 21.28: `index, follow` only when `LANDING_INDEXABLE` says so. */
+  readonly indexable?: boolean;
 }
 
 export interface BuildOptions {
@@ -90,6 +123,8 @@ export interface BuildOptions {
    * only (so they never need a real-looking domain); the CLI never sets it.
    */
   readonly allowReservedHosts?: readonly string[];
+  /** The build time, for the sitemap's `lastmod` (UTC date). Defaults to now. */
+  readonly now?: Date;
 }
 
 export interface BuildResult {
@@ -166,11 +201,41 @@ export function checkEmail(input: string, raw: string, production: boolean, allo
   return raw;
 }
 
-/** Reads and checks the three inputs. Throws a `LandingInputError` naming the input. */
+/**
+ * The canonical origin (story 21.28): a checked URL that is a bare origin (the
+ * path `/`, no query and no fragment, even an empty one) and whose host does
+ * not start with `www.` (the image redirects `www.` TO it, so it would loop).
+ */
+export function checkCanonical(input: string, raw: string, production: boolean, allow: readonly string[] = []): string {
+  const href = checkUrl(input, raw, production, allow);
+  const url = new URL(href);
+  if (href !== `${url.origin}/`) {
+    throw new LandingInputError(input, 'must be a bare origin (https://host/, no path, query or fragment)');
+  }
+  if (bare(url.hostname).startsWith('www.')) {
+    throw new LandingInputError(input, 'must not be a www. host (www. is redirected to it)');
+  }
+  return href;
+}
+
+/**
+ * `LANDING_INDEXABLE`, trimmed and case-blind: `1`/`true` yes; unset, empty,
+ * `0`/`false` no; anything else refused. A plain build may set it too (CI's
+ * checks of the indexable page); its placeholder canonical is never deployed.
+ */
+export function readIndexable(env: BuildOptions['env']): boolean {
+  const raw = valueOf(env, 'LANDING_INDEXABLE');
+  if (raw === null || raw === '0' || raw.toLowerCase() === 'false') return false;
+  if (raw === '1' || raw.toLowerCase() === 'true') return true;
+  throw new LandingInputError('LANDING_INDEXABLE', 'must be 1, true, 0, false or unset');
+}
+
+/** Reads and checks the inputs. Throws a `LandingInputError` naming the input. */
 export function readInputs(env: BuildOptions['env'], production: boolean, allow: readonly string[] = []): LandingInputs {
   const app = valueOf(env, 'LANDING_APP_URL');
   const email = valueOf(env, 'LANDING_CONTACT_EMAIL');
   const signup = valueOf(env, 'LANDING_SIGNUP_URL');
+  const canonical = valueOf(env, 'LANDING_CANONICAL_URL');
   if (production && app === null) throw new LandingInputError('LANDING_APP_URL', 'is missing, required in production');
   if (production && email === null) {
     throw new LandingInputError('LANDING_CONTACT_EMAIL', 'is missing, required in production');
@@ -179,6 +244,13 @@ export function readInputs(env: BuildOptions['env'], production: boolean, allow:
     appUrl: checkUrl('LANDING_APP_URL', app ?? PLACEHOLDERS.LANDING_APP_URL, production, allow),
     contactEmail: checkEmail('LANDING_CONTACT_EMAIL', email ?? PLACEHOLDERS.LANDING_CONTACT_EMAIL, production, allow),
     signupUrl: signup === null ? null : checkUrl('LANDING_SIGNUP_URL', signup, production, allow),
+    indexable: readIndexable(env),
+    canonicalUrl: (() => {
+      if (production && canonical === null) {
+        throw new LandingInputError('LANDING_CANONICAL_URL', 'is missing, required in production');
+      }
+      return checkCanonical('LANDING_CANONICAL_URL', canonical ?? PLACEHOLDERS.LANDING_CANONICAL_URL, production, allow);
+    })(),
   };
 }
 
@@ -197,6 +269,91 @@ function hashed(name: string, bytes: Buffer): string {
   return `${name.slice(0, dot)}-${hash}${name.slice(dot)}`;
 }
 
+/**
+ * The JSON-LD data block (story 21.28): `SoftwareApplication` (no `offers`)
+ * and `Organization`. Data, never executed: a browser runs no script of type
+ * `application/ld+json`, so the CSP's `default-src 'none'` stays. Indented, so
+ * no `}}` appears, and `<`, `>` and `&` written as JSON escapes, so the block
+ * can never close its element or read as markup.
+ */
+export function jsonLd(inputs: LandingInputs): string {
+  const origin = new URL(inputs.canonicalUrl).origin;
+  const organization = `${origin}/#organizacija`;
+  const data = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': organization,
+        name: 'Smjenko',
+        url: inputs.canonicalUrl,
+        logo: `${origin}/apple-touch-icon-180x180.png`,
+      },
+      {
+        '@type': 'SoftwareApplication',
+        '@id': `${origin}/#aplikacija`,
+        name: 'Smjenko',
+        applicationCategory: 'BusinessApplication',
+        operatingSystem: 'Web',
+        description: PAGE_DESCRIPTION,
+        url: inputs.canonicalUrl,
+        inLanguage: 'hr',
+        image: `${origin}/${OG_IMAGE}`,
+        publisher: { '@id': organization },
+      },
+    ],
+  };
+  return JSON.stringify(data, null, 2)
+    .replaceAll('<', '\\u003c')
+    .replaceAll('>', '\\u003e')
+    .replaceAll('&', '\\u0026')
+    .replaceAll('\n', '\n      ');
+}
+
+/**
+ * `robots.txt`: everything allowed (a crawler must fetch the page to read its
+ * `noindex`). The sitemap is named, at the canonical origin, only when the
+ * page is indexable: a staging page advertises nothing.
+ */
+export function robotsTxt(inputs: LandingInputs): string {
+  const sitemap = inputs.indexable === true ? `\nSitemap: ${new URL(inputs.canonicalUrl).origin}/sitemap.xml\n` : '';
+  return `User-agent: *\nAllow: /\n${sitemap}`;
+}
+
+/** `sitemap.xml`: the one page, `lastmod` the build's UTC date. */
+export function sitemapXml(inputs: LandingInputs, now: Date): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '  <url>',
+    `    <loc>${escapeHtml(inputs.canonicalUrl)}</loc>`,
+    `    <lastmod>${now.toISOString().slice(0, 10)}</lastmod>`,
+    '  </url>',
+    '</urlset>',
+    '',
+  ].join('\n');
+}
+
+/**
+ * The image's `www.` redirect (story 21.28), included in its server block: a
+ * request whose `Host` starts with `www.` is answered 301 to the canonical
+ * origin, the path and query kept. The origin is a parsed URL's, so it holds
+ * no space, quote, `;`, `$` or brace; checked again here before it lands in
+ * nginx's config.
+ */
+export function wwwRedirect(inputs: LandingInputs): string {
+  const origin = new URL(inputs.canonicalUrl).origin;
+  if (!/^https?:\/\/[a-z0-9.\-[\]:]+$/.test(origin)) throw new Error(`landing: ${origin} cannot be written into nginx`);
+  return [
+    '# Generated by apps/landing/build.ts from LANDING_CANONICAL_URL (story 21.28).',
+    '# A request for www.<host> is sent to the canonical origin, path and query kept.',
+    'if ($host ~* ^www\\.) {',
+    `    return 301 ${origin}$request_uri;`,
+    '}',
+    '',
+  ].join('\n');
+}
+
 const SIGNUP_BLOCK = /<!-- signup -->([\s\S]*?)<!-- \/signup -->/g;
 
 /** Fills one page's placeholders. Every `{{…}}` must be filled; an unknown one is a build error. */
@@ -207,6 +364,13 @@ export function renderPage(template: string, inputs: LandingInputs, assets: { st
     CONTACT_EMAIL: escapeHtml(inputs.contactEmail),
     MAILTO: escapeHtml(`mailto:${inputs.contactEmail}`),
     SIGNUP_URL: escapeHtml(inputs.signupUrl ?? ''),
+    TITLE: escapeHtml(PAGE_TITLE),
+    DESCRIPTION: escapeHtml(PAGE_DESCRIPTION),
+    CANONICAL_URL: escapeHtml(inputs.canonicalUrl),
+    ROBOTS: inputs.indexable === true ? 'index, follow, max-image-preview:large' : 'noindex, nofollow',
+    OG_IMAGE_URL: escapeHtml(`${new URL(inputs.canonicalUrl).origin}/${OG_IMAGE}`),
+    OG_IMAGE_ALT: escapeHtml(OG_IMAGE_ALT),
+    JSON_LD: jsonLd(inputs),
     STYLESHEET: escapeHtml(`/assets/${assets.stylesheet}`),
     FONT_PRELOAD: escapeHtml(`/assets/${assets.font}`),
   };
@@ -240,11 +404,18 @@ export function checkOutDir(outDir: string): string {
   return target;
 }
 
-export function buildLanding({ env, production, outDir = DEFAULT_OUT_DIR, allowReservedHosts = [] }: BuildOptions): BuildResult {
+export function buildLanding({
+  env,
+  production,
+  outDir = DEFAULT_OUT_DIR,
+  allowReservedHosts = [],
+  now = new Date(),
+}: BuildOptions): BuildResult {
   // 1. Every input, and the output directory, checked before anything is written.
   const inputs = readInputs(env, production, allowReservedHosts.map((host) => host.toLowerCase().replace(/\.$/, '')));
   const target = checkOutDir(outDir);
   const icons = ICON_FILES.map((icon) => ({ icon, bytes: readFileSync(join(WEB_PUBLIC, icon)) }));
+  const ogImage = readFileSync(join(SOURCE_DIR, OG_IMAGE));
 
   // 2. Fonts: byte-identical copies, named by their hash.
   const fonts = FONT_FILES.map((file) => {
@@ -280,6 +451,11 @@ export function buildLanding({ env, production, outDir = DEFAULT_OUT_DIR, allowR
     writeFileSync(join(staging, 'assets', stylesheet), cssBytes);
     for (const font of fonts) writeFileSync(join(staging, 'assets', font.name), font.bytes);
     for (const { icon, bytes } of icons) writeFileSync(join(staging, icon), bytes);
+    writeFileSync(join(staging, OG_IMAGE), ogImage);
+    writeFileSync(join(staging, 'robots.txt'), robotsTxt(inputs));
+    writeFileSync(join(staging, 'sitemap.xml'), sitemapXml(inputs, now));
+    mkdirSync(join(staging, dirname(REDIRECT_FILE)));
+    writeFileSync(join(staging, REDIRECT_FILE), wwwRedirect(inputs));
     rmSync(target, { recursive: true, force: true });
     renameSync(staging, target);
   } catch (error) {
