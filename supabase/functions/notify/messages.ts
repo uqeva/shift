@@ -612,9 +612,10 @@ export function footerReasonOf(
  * The link an email carries: the organization's sign-in route, returning to
  * the surface (`/prijava/<slug>?povratak=<path>`). A signed-in visitor is
  * sent straight on; anyone else signs in first, into the right organization.
+ * A personal account's is bare `/prijava` ({@link signInPathOf}).
  */
-export function linkOf(appUrl: string, slug: string, path: string): string {
-  return `${appUrl.replace(/\/+$/, '')}${signInPathOf(slug, path)}`;
+export function linkOf(appUrl: string, slug: string, path: string, personal = false): string {
+  return `${appUrl.replace(/\/+$/, '')}${signInPathOf(slug, path, personal)}`;
 }
 
 /**
@@ -622,9 +623,15 @@ export function linkOf(appUrl: string, slug: string, path: string): string {
  * what a push carries (retro 10 A6). The service worker resolves it on its own
  * origin, so a deployment serving the app from more than one origin never
  * loses the deep link to `SHIFT_APP_URL`'s.
+ *
+ * STORY 22.6 (the 22.2 deferral; AD-29): a personal account's slug (`o-…`,
+ * 0086) is generated and shown nowhere, and its one person signs in by
+ * address (AD-12), so its links are bare `/prijava?povratak=<path>`, which
+ * follows `povratak` for a signed-in visitor exactly as the slug route does.
  */
-export function signInPathOf(slug: string, path: string): string {
-  return `/prijava/${encodeURIComponent(slug)}?povratak=${encodeURIComponent(path)}`;
+export function signInPathOf(slug: string, path: string, personal = false): string {
+  const target = `?povratak=${encodeURIComponent(path)}`;
+  return personal ? `/prijava${target}` : `/prijava/${encodeURIComponent(slug)}${target}`;
 }
 
 /** No message is known for the row's code: a code `notify` cannot render. */
@@ -817,7 +824,7 @@ function compose(code: string, locale: string | null, operands: unknown, target:
 
   const path = linkPathOf(key, operands as Record<string, unknown>);
   if (path === null) return { ok: false, code: OPERANDS_INVALID };
-  const link = linkOf(target.appUrl, slug, path);
+  const link = linkOf(target.appUrl, slug, path, personal);
   values['organizationName'] = organizationName;
   values['link'] = link;
 
@@ -834,10 +841,10 @@ function compose(code: string, locale: string | null, operands: unknown, target:
     body,
     action,
     link,
-    linkPath: signInPathOf(slug, path),
+    linkPath: signInPathOf(slug, path, personal),
     reason,
     settings: messages.footer.settings,
-    settingsLink: linkOf(target.appUrl, slug, SETTINGS_PATH),
+    settingsLink: linkOf(target.appUrl, slug, SETTINGS_PATH, personal),
     language: renderedLanguageOf(language),
   };
 }
@@ -887,7 +894,7 @@ function composeReminder(
 
   const path = reminderPathOf(operands);
   if (path === null) return { ok: false, code: OPERANDS_INVALID };
-  const link = linkOf(appUrl, slug, path);
+  const link = linkOf(appUrl, slug, path, personal);
   values['organizationName'] = organizationName;
   values['link'] = link;
 
@@ -904,10 +911,10 @@ function composeReminder(
     body,
     action,
     link,
-    linkPath: signInPathOf(slug, path),
+    linkPath: signInPathOf(slug, path, personal),
     reason,
     settings: reminders.footer.settings,
-    settingsLink: linkOf(appUrl, slug, SETTINGS_PATH),
+    settingsLink: linkOf(appUrl, slug, SETTINGS_PATH, personal),
     language: renderedLanguageOf(language),
   };
 }

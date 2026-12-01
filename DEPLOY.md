@@ -1727,6 +1727,98 @@ database without `0086`. So, as for every migration the SPA depends on (§5),
 apply `0086` first and deploy the 22.1 SPA right after it. While the door is
 shut (production, until H 6), no founding is attempted in between.
 
+### 7.8 Erasing a personal account on request (story 22.6, P-9)
+
+A person with a personal account may ask to be deleted (GDPR erasure). There
+is no self-service deletion (deferred): the request comes to the contact
+address (`info@<domain>`, the privacy notice names it) and the operator
+answers it **within one month** of receiving it.
+
+**1. Check the request.** Erase only the account of the person who asks, and
+never on the strength of a mail's *From* line alone (it is easily forged):
+
+- Find the account by its **sign-in address** (`auth.users`), and check it is
+  one personal account and nothing else:
+
+  ```sql
+  select u.id, u.email, o.slug, o.personal, m.role
+    from auth.users as u
+    left join public.members as m on m.auth_user_id = u.id
+    left join public.organizations as o on o.id = m.organization_id
+   where lower(u.email) = lower('<the address they wrote from>');
+  ```
+
+  One row with `personal = true` is the case this script serves. No row: reply
+  that you hold no account for that address (the request came to you, so
+  saying so discloses nothing new). A row with `personal = false`, or more than
+  one row, is an organization's member: not this script; the person's data in
+  an organization is the organization's admin's to remove, and the reply says
+  so.
+- **Confirm** by writing to that sign-in address (not by replying to the
+  request's thread if the addresses differ): *"Potvrdi da želiš izbrisati
+  račun …"*, and erase only after the person answers from it. Keep both mails.
+
+If the account has a logo in Storage (a personal account has no logo surface,
+so this is unexpected), the script refuses `ORGANIZATION_HAS_FILES`: delete the
+object `<organization id>/logo` from the `organization-logos` bucket with the
+Storage API and the stack's secret key over the tailnet (or Studio's Storage
+page), then run the script again.
+
+**2. Run it**, as the operator, over the tailnet (§9.10):
+
+```bash
+PGOPTIONS="-c shift.organization_slug=<slug>" \
+  psql -v ON_ERROR_STOP=1 "<the stack's database URL over the tailnet>" -f supabase/operator/delete-personal-account.sql
+```
+
+In **one transaction** it deletes the organization, which cascades to every row
+it scopes (the member, shift types, turnus, schedule versions, single days,
+leave, holidays, feed tokens, notification settings, devices and queued
+messages), then the organization's change history (`audit_events`, which keeps
+no foreign key so that it outlives what it records, AD-11), the person's
+founding attempts, and last their one auth account (identities and sessions
+cascade). Before committing it counts every table with an `organization_id`
+again and refuses `ERASURE_INCOMPLETE` if anything of the organization is left,
+so nothing is ever half erased. Its notices list the rows per table, then the
+totals and the address erased. It refuses `ORGANIZATION_SLUG_MISSING`,
+`ORGANIZATION_UNKNOWN`, `ORGANIZATION_NOT_PERSONAL`,
+`PERSONAL_ACCOUNT_NOT_SINGLE` and `ORGANIZATION_HAS_FILES`, changing nothing.
+`PERSONAL_ACCOUNT_NOT_SINGLE` means the database holds what it should refuse
+(a second member, or the person is also a member elsewhere): stop, erase
+nothing, and treat it as an incident. `ERASURE_INCOMPLETE` means a table kept a
+row of the organization after the cascade (a schema change this script does not
+know): nothing was deleted; stop and fix the script before answering.
+
+**After the run, check** before answering: `select count(*) from auth.users
+where id = '<the id from step 1>';` is 0, the slug no longer exists, and a
+sign-in with the address is refused.
+
+**3. Answer.** Reply from `info@<domain>` that the account and its data are
+deleted, with the date. Keep the request and the reply, not the notices (they
+name the address): the reply is the record that the request was met.
+
+**What stays, and for how long.** Say this in the reply if asked, and the
+privacy notice says it too:
+
+- **Backups.** The nightly dumps (§9.12) hold the account until they rotate
+  out. A restore after an erasure must run this script again for every erasure
+  made since the dump (keep the list of erased slugs with the replies).
+- **GoTrue's own records.** `auth.audit_log_entries` and GoTrue's container
+  log name the address of past sign-ins and mails until they rotate (checklist
+  G2; the founder's decision whether to accept that is in
+  `SECURITY-REVIEW-EPIC-19.md`, *D-S5 review*).
+- **Sent mail.** Emails already delivered stay in the person's inbox and in
+  Resend's log for its retention.
+- **Sessions already open.** An access token issued before the erasure works
+  until it expires (at most its lifetime, an hour), against an organization
+  that no longer exists, so it reads and writes nothing. GoTrue's refresh
+  tokens and flow state keyed by the account's id (no foreign key) may stay
+  until GoTrue cleans them; they name no address.
+- **A message already claimed.** One email or push that `notify` claimed in
+  the minute before the erasure may still be delivered.
+- **The housekeeping job** (§9.10) never touches a founded account; after the
+  erasure there is nothing left for it.
+
 ---
 
 ## 8. CI/CD
@@ -4237,3 +4329,122 @@ The probe's third argument is the origin the build was meant to have: it
 fails when the page's canonical link differs, then checks the sitemap, the
 `robots.txt` (a sitemap line exactly when the page is indexable) and the
 `www.` redirect against it.
+
+### 9.15 Opening production signup (story 22.6, D-S5 section H, P-12, P-13)
+
+Production stands up with the signup door **shut** (20.9, P-13): every switch
+of §9.9 at its default, the pilot provisioned. Opening it is a **separate
+founder go**, given only when every box of `SECURITY-REVIEW-EPIC-19.md`
+section H is checked; the *D-S5 review* there lists what is still open. Self-
+service signup founds **personal accounts only** (AD-29, H 5c); organizations
+stay the operator's (§7.2, §7.7).
+
+**Before the go (every box of section H but 6).**
+
+- H 1: the D-S5 review is complete, its cases written unrun (D6, P6, P7)
+  green on CI, and nothing open at high severity.
+- H 4: backups (20.7) and monitoring (20.8) run on production.
+- H 5: the founder has decided the checklist's *Founder decisions* (FD-1 to
+  FD-12), the second factor and A10 among them.
+- H 5c: self-service founds only personal accounts (pinned; nothing to set).
+- The deferred rows are done (FD-10): on production, the enumeration probe
+  re-run and passing (§9.9, B1, B2, B5); Kong sends GoTrue the client address
+  for its audit log (A8); Kong logs a refused relay at a level it writes (B9);
+  the production deploy job fails unless `signup_settings.open` is false and
+  `SHIFT_DISABLE_SIGNUP` is unset or `true` (the post-deploy door assertion);
+  the relay's concurrency bound, or the founder's acceptance of it (A10).
+- The founder keeps the published terms and privacy texts, each with its
+  effective date, outside the repository (FD-7).
+
+- Production's limits are set to the values below on production's own
+  configuration, and read back (Coolify's environment of the auth and Kong
+  resources; `select * from private.signup_settings;` over the tailnet).
+- H 3: the Resend plan's daily volume covers GoTrue's Auth mail plus
+  `notify`'s mail (D-S3, D-S4). GoTrue sends at most
+  `SHIFT_AUTH_EMAIL_PER_HOUR` × 24 = 240 Auth mails a day for the whole stack
+  (enough for `accounts_per_day`'s 100 confirmations with room for resends and
+  recoveries); add `notify`'s daily volume, read from
+  `notification_outbox` (`sent_at` per day, email channel) on production, and
+  compare the sum with the plan. The hourly budget is stack-wide: a signup
+  burst also spends the pilot's recovery mail for that hour (A10, FD-1).
+- Production restores only from production's dumps (§9.9, *A dump carries the
+  switch*).
+- The landing is built with the founder's terms and privacy texts
+  (`LANDING_TERMS_FILE`, `LANDING_PRIVACY_FILE`, `LANDING_PROVIDER_LINE`; §9.14),
+  their effective date filled in, and served at `/uvjeti-koristenja` and
+  `/privatnost`.
+- Production's web build has `VITE_CONTACT_EMAIL` (`info@<domain>`) and
+  `VITE_LEGAL_BASE_URL` (the landing's origin) set as environment variables of
+  the `production` GitHub environment; `require-config.mjs` refuses production
+  without the first, and any open door without the second.
+- GoTrue has production's **own** sending-only Resend key for the production
+  sending domain (checklist G1), never staging's or `notify`'s.
+
+**Production's limits at opening (P-12): staging's values.** Review them
+after the first weeks with `signup-report.sql` (§9.10); raise a daily ceiling
+only on the founder's word.
+
+| Where | Setting | Value |
+| --- | --- | --- |
+| Kong, per client address | `SHIFT_LIMIT_MAIL_HOUR` / `SHIFT_LIMIT_MAIL_DAY` (signup, recover, resend together) | 5 an hour, 20 a day |
+| Kong, per client address | `SHIFT_LIMIT_TOKEN_MINUTE` / `SHIFT_LIMIT_TOKEN_HOUR` | 60 a minute, 1440 an hour |
+| Kong, per client address | `SHIFT_LIMIT_VERIFY_MINUTE` / `SHIFT_LIMIT_VERIFY_HOUR` | 15 a minute, 360 an hour |
+| Kong, per client address | `SHIFT_LIMIT_CREATE_ORGANIZATION_HOUR` | 10 an hour |
+| GoTrue, the whole stack | `SHIFT_AUTH_EMAIL_PER_HOUR` (`GOTRUE_RATE_LIMIT_EMAIL_SENT`); `GOTRUE_SMTP_MAX_FREQUENCY` | 10 Auth mails an hour; 60 s per address |
+| The database | `private.signup_settings`: `accounts_per_day`, `organizations_per_day` (personal accounts since 0086), `attempts_per_account` | 100, 20, 10 |
+
+`deploy/coolify/supabase/production.env.example` carries the Kong and GoTrue
+values; the database's are 0066's defaults.
+
+**The go, then in this order (H 6).**
+
+1. **A reviewed PR lets production build with `VITE_SIGNUP_ENABLED`.** Today
+   `require-config.mjs` and the deploy action refuse it for production (A4);
+   the PR lifts that refusal for production only, keeps the `VITE_LEGAL_BASE_URL`
+   and `VITE_CONTACT_EMAIL` requirements, and gets a security pass in its
+   review. Merge it, set `vars.VITE_SIGNUP_ENABLED=true` on the `production`
+   environment, and let the deploy build the SPA. Until step 3 the signup
+   screens answer as for a shut door (Kong's one `200 {}`, no account made).
+2. **The operator sets production's GoTrue environment** on the auth resource
+   (`SHIFT_DISABLE_SIGNUP=false`, `SHIFT_MAILER_AUTOCONFIRM=false`,
+   `GOTRUE_SMTP_PASS`, `SHIFT_AUTH_EMAIL_FROM`, `SHIFT_PROXY_CIDR`) and
+   restarts auth. `supabase-auth`'s log must show no `auth-entrypoint:` refusal.
+3. **The operator opens the database switch** over the tailnet:
+   `update private.signup_settings set open = true where id;`
+4. **Check it once, end to end.** Sign up a test inbox the founder reads,
+   confirm, found the personal account, see *Moj turnus*; then erase that
+   account with §7.8's script (which also proves erasure on production).
+5. **Then the landing's door:** rebuild the landing with `LANDING_SIGNUP_URL`
+   (*Besplatno za sebe*, §9.14) and deploy it.
+
+**Closing** is not the strict reverse, on purpose: `open = false` FIRST,
+because it acts at once and alone stops new accounts and personal accounts
+(the circuit breaker for an abuse wave, checklist A10). Then the landing
+without `LANDING_SIGNUP_URL` (until it is redeployed, its button leads to a
+signup that creates nothing), then the GoTrue environment
+(`SHIFT_DISABLE_SIGNUP=true`, which also stops mail to known addresses), then a
+PR restoring the SPA's refusal.
+
+**The first weeks.** Run `signup-report.sql` (§9.10) daily: accounts and
+foundings against the ceilings, the attempts, the recent accounts. A day that
+reaches a ceiling shuts signup for everyone for up to a day (A10, the
+accepted denial of service); answer an abuse wave with the circuit breaker,
+not by raising the ceiling.
+
+**What the founder still decides or supplies**, each with the recommended
+default (the evidence is the checklist's *D-S5 review*, FD-1 to FD-12):
+
+| # | Decision or input | Recommended default |
+| --- | --- | --- |
+| FD-1 | A10, the accepted denial of service; AAAA | Accept at these limits with the circuit breaker and the daily report; no AAAA for production's app and API names |
+| FD-2 | B8 (840–900 ms) and the banned account's timing | Accept both |
+| FD-3 | C9: the forwarded link, the already-signed-in device | Accept as built |
+| FD-4 | The suspension residuals | Accept all three |
+| FD-5 | A second factor for email identities | None at opening |
+| FD-6 | Epic 17's A3 | Decided 2026-11-23 (G4, G5): confirm closed |
+| FD-7 | A record of which terms an account accepted | None per account; dated texts kept outside the repository |
+| FD-8 | G2, GoTrue's container log names addresses | Accept; say so in the privacy notice |
+| FD-9 | G1, staging's shared Resend key | Accept on staging; production's GoTrue has its own |
+| FD-10 | Owners of the deferred dev and operator items above | 20.9 and the operator, before the go |
+| FD-11 | The inputs: dated legal texts, the provider line, `VITE_CONTACT_EMAIL`, `VITE_LEGAL_BASE_URL`, production's sending domain, keys and plan | As P-7, P-8 and this section say |
+| FD-12 | The go | After 20.9 and every box of section H |

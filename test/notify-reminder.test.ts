@@ -476,10 +476,11 @@ describe('story 21.2: a reminder of a Personal Shift with no team, and the batch
   });
 });
 
-describe("story 22.2: a personal account's emails and reminders name no organization (AD-29)", () => {
+describe("story 22.2: a personal account's emails and reminders name no organization (AD-29); story 22.6: nor its slug", () => {
   const PERSON = 'Ana Horvat';
   const PERSONAL = { appUrl: APP_URL, slug: 'o-abcdefghijkl', organizationName: PERSON, personal: true } as const;
-  const personalLinkTo = (path: string): string => `${APP_URL}/prijava/o-abcdefghijkl?povratak=${encodeURIComponent(path)}`;
+  // Story 22.6: bare `/prijava`, never the generated slug (`o-…`), which the product shows nowhere.
+  const personalLinkTo = (path: string): string => `${APP_URL}/prijava?povratak=${encodeURIComponent(path)}`;
   const teamless = (overrides: Record<string, unknown> = {}): Record<string, unknown> => {
     const { teamId: _team, teamName: _name, ...rest } = operands(overrides);
     return rest;
@@ -508,8 +509,9 @@ describe("story 22.2: a personal account's emails and reminders name no organiza
         `\n\nOvaj podsjetnik primaš jer su ti u Smjenku uključeni podsjetnici e-poštom.\nPodsjetnike e-poštom isključuješ u aplikaciji, pod Obavijesti → Podsjetnici: ${personalLinkTo('/obavijesti')}`,
     });
     const push = renderPush(REMINDER_CODE, 'hr', teamless(), PERSONAL);
-    expect(push).toMatchObject({ ok: true });
+    expect(push).toMatchObject({ ok: true, url: `/prijava?povratak=${encodeURIComponent('/kalendar?mjesec=2026-11&dan=2026-11-23')}` });
     expect(JSON.stringify(push)).not.toContain(PERSON);
+    expect(JSON.stringify(push)).not.toContain(PERSONAL.slug);
   });
 
   it("renders a personal account's notification the same way, and an organization's exactly as before", () => {
@@ -523,9 +525,11 @@ describe("story 22.2: a personal account's emails and reminders name no organiza
         `\n\nOvu poruku primaš jer su ti u Smjenku uključene obavijesti e-poštom.\nObavijesti e-poštom isključuješ u aplikaciji, pod Obavijesti: ${personalLinkTo('/obavijesti')}`,
     });
     expect(JSON.stringify(rendered)).not.toContain(PERSON);
+    expect(JSON.stringify(rendered)).not.toContain(PERSONAL.slug);
     // `personal: false` and an absent flag (a claim before 0087) are an organization's.
     const before = render('SCHEDULE_ASSIGNED', 'hr', operandsOf, TARGET);
     expect(render('SCHEDULE_ASSIGNED', 'hr', operandsOf, { ...TARGET, personal: false })).toEqual(before);
     expect(JSON.stringify(before)).toContain(`${ORGANIZATION_NAME}: raspored`);
+    expect(JSON.stringify(before)).toContain(`/prijava/${TARGET.slug}?povratak=`);
   });
 });

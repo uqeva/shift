@@ -1035,6 +1035,11 @@ The derivation lives in one pure package that cannot reach for data. The store e
   - **No decision shown.** A personal account's *Sati* leave lines name no decision and its calendar draws no uncovered mark, even for a stored row. A half day wins only its absent half (R4.12, R12.2).
   - **The other direction of the guard.** `/moj-turnus` and `/moj-turnus/smjene/$id` register `requirePersonalTurnus`, which sends an organization's admin to `/postavke-rotacije` (or its type's editor), replacing the entry. It is the mirror of `requireRotationSettings` and is navigation only. The account-mode reader now answers `unknown` (`ACCOUNT_UNKNOWN`) when the organization cannot be read, and every guard admits it, so only an organization positively read is sent away.
 
+- **Amended 2026-12-01 (story 22.6) — as built.**
+  - **D6, reinterpreted.** The personal fixture does not run `test/rls-isolation.test.ts` itself: most of its cases need a colleague, a bystander or a team, which a personal account refuses (Q32). `test/personal-isolation.test.ts` founds one through `create_organization`, fills it (`test/personal-account.ts`) and runs the suite's isolation properties enumerated from the catalog (every public relation read, insert, update and delete, every executable function, Storage), outward against both seeded fixtures and inward from each one's admin and member.
+  - **Erasure.** `supabase/operator/delete-personal-account.sql`, one `do` block by slug: refuses an organization that is not personal, one that holds other than its one member, and one with a Storage object filed under it, deletes the organization (its cascade), its `audit_events`, the person's founding attempts and the one auth account, and refuses to commit if any row with its `organization_id` is left. DEPLOY.md §7.8 is the runbook.
+  - **Texts.** A personal account's email, push and settings links are bare `/prijava?povratak=…`, never its generated slug.
+
 ### Dependency direction
 
 ```mermaid

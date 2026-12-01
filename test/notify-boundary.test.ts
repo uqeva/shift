@@ -9,6 +9,7 @@ import webpush from 'web-push';
 import { parse as parseYaml } from 'yaml';
 
 import { FIXTURES, inRolledBackTransaction, noDatabase, organizationId } from './database.js';
+import { PERSONAL_NAME, foundPersonalAccount } from './personal-account.ts';
 import { formatIsoDate as spaFormatIsoDate } from '../apps/web/src/lib/i18n/format.ts';
 import {
   ATTEMPTS_EXHAUSTED,
@@ -1572,6 +1573,36 @@ describe("notify's matrix against the real claim and settle (0042)", () => {
       });
     },
   );
+
+  // Story 22.6 (the 22.2 deferral; AD-29, 0087): the claim's `personal`, read
+  // from a real personal account's row, and the email it sends.
+  it.skipIf(noDatabase)("claims a personal account's row as personal, and its email names no organization and no slug", async () => {
+    await inRolledBackTransaction(async (client) => {
+      // THE SCENE, AS THE OWNER: every other open row hidden, then the account
+      // (founded by `create_organization`), whose one queued message is this case's.
+      await client.query(
+        `update notification_outbox set failed_at = now(), failure_code = 'HIDDEN_BY_TEST'
+          where sent_at is null and failed_at is null`,
+      );
+      const personal = await foundPersonalAccount(client);
+      const [id] = personal.rows['notification_outbox'] ?? [];
+
+      const claimed = await serviceRoleClient(client).rpc(CLAIM_RPC, { p_limit: 10 });
+      expect(claimed.error).toBeNull();
+      expect(claimed.data).toEqual([
+        expect.objectContaining({ id, email: personal.email, slug: personal.slug, organization_name: PERSONAL_NAME, personal: true }),
+      ]);
+
+      await client.query('update notification_outbox set claimed_at = null, attempts = 0 where id = $1', [id]);
+      const fetch = provider(200);
+      expect(await (await run(client, fetch)).json()).toMatchObject({ code: NOTIFY_RAN, claimed: 1, sent: 1 });
+      const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as { text: string };
+      expect(body.text.startsWith(`${PERSONAL_NAME}: `), 'the email opens with the person’s "organization"').toBe(false);
+      expect(body.text).not.toContain(PERSONAL_NAME);
+      expect(body.text).not.toContain(personal.slug);
+      expect(body.text).toContain('/prijava?povratak=%2Fgodisnji');
+    });
+  });
 
   it.skipIf(noDatabase).each(FIXTURES)(
     'makes no call for a $fixture member with no address, and fails the row RECIPIENT_NO_EMAIL',

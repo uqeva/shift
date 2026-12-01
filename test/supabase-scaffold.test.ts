@@ -8345,6 +8345,44 @@ describe('signing up makes a personal account (0086, story 22.1)', () => {
     );
     expect(writers).toEqual([]);
   });
+
+  it('gives the operator an erasure by slug for a personal account alone, in one statement (story 22.6, P-9)', () => {
+    const raw = readFileSync(join(operatorRoot, 'delete-personal-account.sql'), 'utf8');
+    const script = stripLineComments(raw);
+    // One `do` block: one transaction under psql's autocommit.
+    expect(script.trim(), 'not one do block').toMatch(/^do \$\$[\s\S]*\$\$;$/);
+    expect(script).toContain("current_setting('shift.organization_slug', true)");
+    for (const [code, message] of [
+      ['invalid_parameter_value', 'ORGANIZATION_SLUG_MISSING'],
+      ['no_data_found', 'ORGANIZATION_UNKNOWN'],
+      ['invalid_parameter_value', 'ORGANIZATION_NOT_PERSONAL'],
+      ['object_not_in_prerequisite_state', 'PERSONAL_ACCOUNT_NOT_SINGLE'],
+      ['object_not_in_prerequisite_state', 'ORGANIZATION_HAS_FILES'],
+      ['internal_error', 'ERASURE_INCOMPLETE'],
+    ] as const) {
+      expect(script).toContain(`errcode = '${code}', message = '${message}'`);
+    }
+    // The refusal of an organization that is not personal comes before any delete.
+    expect(script.indexOf("message = 'ORGANIZATION_NOT_PERSONAL'")).toBeLessThan(script.indexOf('delete from'));
+    expect(script.indexOf("message = 'ORGANIZATION_HAS_FILES'")).toBeLessThan(script.indexOf('delete from'));
+    // It deletes exactly these four, in this order, and writes nothing else.
+    expect([...script.matchAll(/(?<!for )\b(delete from|insert into|update|truncate)\s+([a-z_.]+)/gi)].map((match) => `${match[1]?.toLowerCase() ?? ''} ${match[2] ?? ''}`)).toEqual([
+      'delete from public.organizations',
+      'delete from public.audit_events',
+      'delete from private.organization_attempts',
+      'delete from auth.users',
+    ]);
+    expect(script).toMatch(/delete from public\.organizations as o where o\.id = target_id;/);
+    expect(script).toMatch(/delete from public\.audit_events as a where a\.organization_id = target_id;/);
+    expect(script).toMatch(/delete from private\.organization_attempts as p where p\.auth_user_id = person;/);
+    expect(script).toMatch(/delete from auth\.users as u where u\.id = person;/);
+    // The only dynamic SQL counts, over catalog names quoted with %I, the id bound.
+    for (const statement of script.match(/execute [^;]+;/g) ?? []) {
+      expect(statement).toMatch(/^execute pg_catalog\.format\('select count\(\*\) from %I\.%I where organization_id = \$1', scoped\.schema_name, scoped\.table_name\)\s+into counted\s+using target_id;$/);
+    }
+    expect(script.match(/execute /g)).toHaveLength(2);
+    expect(script).not.toMatch(/\bpersonal\s*=\s*(true|false)\b/);
+  });
 });
 
 describe("a personal account's emails name no organization (0087, story 22.2)", () => {
