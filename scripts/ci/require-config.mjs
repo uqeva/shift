@@ -219,6 +219,66 @@ export function refusedFor(environment, env) {
 }
 
 /**
+ * Story 22.2 (AD-29, P-7): the domains a contact address may not have in
+ * production: the reserved and placeholder names (RFC 2606, RFC 6761), as the
+ * landing's own build refuses them (`apps/landing/build.ts`,
+ * `RESERVED_DOMAINS`). A trailing dot is stripped first.
+ */
+export const RESERVED_CONTACT_DOMAINS = ['invalid', 'test', 'example', 'localhost', 'example.com', 'example.org', 'example.net'];
+
+/** The app's own pattern (`apps/web/src/lib/contact.ts`), held equal by `test/ci-scripts.test.ts`. */
+export const CONTACT_EMAIL = /^[A-Za-z0-9._+-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
+
+/**
+ * Why a contact address is not one a production build may carry, or `null`.
+ * Never names the value.
+ *
+ * @param {string} value
+ * @returns {string | null}
+ */
+export function contactEmailProblem(value) {
+  if (value.length > 254 || !CONTACT_EMAIL.test(value)) {
+    return 'is not an e-mail address (local@domain.tld)';
+  }
+  const host = value.slice(value.indexOf('@') + 1).toLowerCase().replace(/\.$/, '');
+  return RESERVED_CONTACT_DOMAINS.some((reserved) => host === reserved || host.endsWith(`.${reserved}`))
+    ? 'is a reserved or placeholder domain, refused in production'
+    : null;
+}
+
+/**
+ * Story 22.2 (AD-29, P-7): the build variables an environment MUST carry,
+ * whatever the job asks for, each with its check. `VITE_CONTACT_EMAIL` is the
+ * address *Za tvrtke i organizacije: javi nam se* opens; production's bundle
+ * may not ship without a real one. An environment rule, as
+ * `REFUSED_BY_ENVIRONMENT` is, so the two deploy jobs' requirement lists stay
+ * equal. Staging is not refused (DEPLOY.md §8.2 says to set it there too).
+ *
+ * @type {Readonly<Record<string, Readonly<Record<string, (value: string) => string | null>>>>}
+ */
+export const REQUIRED_BY_ENVIRONMENT = {
+  production: { VITE_CONTACT_EMAIL: contactEmailProblem },
+};
+
+/**
+ * The variables this environment must carry that are missing or refused, each
+ * with the reason. Never names a value.
+ *
+ * @param {string} environment
+ * @param {Readonly<Record<string, string | undefined>>} env
+ * @returns {{ name: string, reason: string }[]}
+ */
+export function requiredFor(environment, env) {
+  return Object.entries(REQUIRED_BY_ENVIRONMENT[environment] ?? {}).flatMap(([name, check]) => {
+    const value = env[name] ?? '';
+    if (value.trim() === '') return [{ name, reason: 'is not set' }];
+    if (value !== value.trim()) return [{ name, reason: 'has leading or trailing whitespace' }];
+    const reason = check(value);
+    return reason === null ? [] : [{ name, reason }];
+  });
+}
+
+/**
  * The requirements whose value is absent or whitespace-only.
  *
  * @param {readonly Requirement[]} requirements
@@ -278,8 +338,16 @@ function main(argv) {
     );
   }
 
+  const required = requiredFor(environment, process.env);
+  for (const { name, reason } of required) {
+    process.stdout.write(
+      `::error title=Required variable::${name} ${reason} for "${environment}" (AD-29, P-7): set it as an Actions ` +
+        `variable on the "${environment}" environment (DEPLOY.md §8.2).\n`,
+    );
+  }
+
   const found = problems(requirements, process.env);
-  if (found.length === 0 && refused.length === 0) {
+  if (found.length === 0 && refused.length === 0 && required.length === 0) {
     console.warn(`all ${String(specs.length)} required secrets and variables are set for ${environment}`);
     return;
   }
@@ -287,8 +355,8 @@ function main(argv) {
   // Annotations are read from stdout.
   for (const line of describe(found, environment)) process.stdout.write(`${line}\n`);
   console.error(
-    `${String(found.length)} required item(s) missing or invalid, ${String(refused.length)} refused: ` +
-      [...found.map(({ requirement }) => requirement.name), ...refused].join(', '),
+    `${String(found.length + required.length)} required item(s) missing or invalid, ${String(refused.length)} refused: ` +
+      [...found.map(({ requirement }) => requirement.name), ...required.map(({ name }) => name), ...refused].join(', '),
   );
   process.exit(1);
 }

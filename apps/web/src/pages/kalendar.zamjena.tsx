@@ -14,6 +14,7 @@ import { useSwapProposal, useSwapProposalView } from '@/features/swaps/hooks/use
 import { SWAP_VIEW_UNAVAILABLE, swapSearchOf, type SwapSearch } from '@/features/swaps/services/swap-proposal';
 import { SWAP_PROPOSAL_HEADING_ID, SWAP_PROPOSAL_WAIT_HEADING_ID } from '@/features/swaps/utils/element-ids';
 import { t } from '@/lib/i18n';
+import { withholdFromPersonal } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 import { keepFocusOnAlert } from '@/utils/retry-focus';
 
@@ -113,6 +114,8 @@ function SwapProposalScreen({ search }: { readonly search: SwapSearch }) {
 export const kalendarZamjenaRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/kalendar/zamjena',
+  /** STORY 22.2 (AD-29): an organization's route; a personal account goes to *Danas*. */
+  beforeLoad: withholdFromPersonal,
   validateSearch: (search: Record<string, unknown>): SwapSearch => swapSearchOf(search),
   component: KalendarZamjenaScreen,
 });

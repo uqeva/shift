@@ -8,6 +8,8 @@ import { ShiftTypeAddDialog } from '@/features/shift-types/components/shift-type
 import { ShiftTypeListSection } from '@/features/shift-types/components/shift-type-list-section';
 import { useShiftTypeList } from '@/features/shift-types/hooks/use-shift-type-list';
 import { appLayoutRoute } from '@/pages/_app';
+import { MojTurnusScreen } from '@/pages/moj-turnus';
+import { usePersonalAccount } from '@/features/organization/hooks/use-personal-account';
 
 /**
  * `Postavke rotacije` — the organization's shift types (story 2.2b).
@@ -36,6 +38,13 @@ import { appLayoutRoute } from '@/pages/_app';
  */
 
 export function PostavkeRotacijeScreen() {
+  // STORY 22.2 (AD-29): a personal account has no team rotation; its shift
+  // types are *Moj turnus*'s, and a shift type's dialog opens over that list.
+  return usePersonalAccount() ? <MojTurnusScreen /> : <RotationSettingsScreen />;
+}
+
+/** An organization's *Postavke rotacije*: the shift types, then the team rotation builder. */
+function RotationSettingsScreen() {
   const screen = useShiftTypeList();
 
   return (

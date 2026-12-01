@@ -1,3 +1,4 @@
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import { effectiveTeamOn, leaveAllowanceOn } from '@shift/domain';
 
 import type { CalendarSnapshot, CalendarSurfaceState, CalendarViewer } from '@/features/calendar/services/snapshot';
@@ -71,12 +72,19 @@ export const GODISNJI_UNAVAILABLE = 'unavailable';
 export const GODISNJI_OWN = 'own';
 /** An admin: the overview, and no tiles of their own. */
 export const GODISNJI_OVERVIEW = 'overview';
+/**
+ * STORY 22.2 (AD-29): a personal account's one person, its own admin: their
+ * own leave, recorded directly through the admin's record path (the member
+ * page's card), never a request and never the overview.
+ */
+export const GODISNJI_PERSONAL = 'personal';
 
 export type GodisnjiView =
   | typeof GODISNJI_LOADING
   | typeof GODISNJI_UNAVAILABLE
   | typeof GODISNJI_OWN
-  | typeof GODISNJI_OVERVIEW;
+  | typeof GODISNJI_OVERVIEW
+  | typeof GODISNJI_PERSONAL;
 
 const ADMIN_ROLE: CalendarViewer['role'] = 'admin';
 const MEMBER_ROLE: CalendarViewer['role'] = 'member_role';
@@ -92,7 +100,7 @@ export function godisnjiViewOf(calendar: CalendarSurfaceState): GodisnjiView {
 
   const role: string = calendar.snapshot.viewer.role;
 
-  if (role === ADMIN_ROLE) return GODISNJI_OVERVIEW;
+  if (role === ADMIN_ROLE) return isPersonalAccount(calendar.snapshot) ? GODISNJI_PERSONAL : GODISNJI_OVERVIEW;
   if (role === MEMBER_ROLE) return GODISNJI_OWN;
 
   return GODISNJI_UNAVAILABLE;

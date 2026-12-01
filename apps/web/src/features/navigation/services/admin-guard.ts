@@ -1,5 +1,6 @@
 import { redirect } from '@tanstack/react-router';
 
+import { ACCOUNT_PERSONAL, type AccountModeReader } from '@/features/navigation/services/account-mode';
 import { DESTINATIONS } from '@/features/navigation/utils/destinations';
 import {
   MEMBER_ROLE_UNAVAILABLE,
@@ -34,7 +35,11 @@ const FIRST_DESTINATION = DESTINATIONS[0];
 
 /** As much of a `beforeLoad`'s options as the role read uses. */
 export interface RoleGuardOptions {
-  readonly context: { readonly currentMemberRole: MemberRoleReader };
+  readonly context: {
+    readonly currentMemberRole: MemberRoleReader;
+    /** STORY 22.2: the account's kind; absent (a node test's context), an organization's. */
+    readonly currentAccountMode?: AccountModeReader | undefined;
+  };
   /** TanStack's reason for the run; `stay` is a search-only navigation. */
   readonly cause?: 'preload' | 'enter' | 'stay' | undefined;
 }
@@ -86,3 +91,38 @@ export function adminGuard(admitted?: () => void): (options: RoleGuardOptions) =
 
 /** The guard every admin-only screen registers, by identity (`router.test.ts`). */
 export const requireAdmin = adminGuard();
+
+/** As much of a `beforeLoad`'s options as the account-mode read uses. */
+export interface AccountGuardOptions {
+  readonly context: { readonly currentAccountMode?: AccountModeReader | undefined };
+}
+
+/**
+ * STORY 22.2 (AD-29, P-3): THE ONE GUARD every route hidden from a personal
+ * account shares — *Za odluku* and its children, *Ručni raspored*, *Ljudi* and
+ * its children, *Povijest promjena*, *Timovi i raspored*, a team's roster,
+ * the swap and request forms, setup's steps 2–7. (*Postavke rotacije* is not
+ * hidden: for a personal account it renders *Moj turnus*'s list.)
+ * A personal account is sent to the first destination (*Danas*), replacing the
+ * entry, whether it came by URL, a notification or a stored link.
+ *
+ * NAVIGATION, NOT THE CONTROL: the database refuses a second member and any
+ * team in a personal account (0086). A mode that cannot be read, or no reader
+ * in the context, admits (`@/features/navigation/services/account-mode`).
+ */
+export async function withholdFromPersonal(options: AccountGuardOptions): Promise<void> {
+  const read = options.context.currentAccountMode;
+
+  if (read === undefined) return;
+  if ((await read()) === ACCOUNT_PERSONAL) throw redirect({ to: FIRST_DESTINATION.path, replace: true });
+}
+
+/**
+ * An admin-only route hidden from a personal account: the shared admin guard,
+ * then {@link withholdFromPersonal}. Registered by identity, as
+ * {@link requireAdmin} is.
+ */
+export const requireOrganizationAdmin = async (options: RoleGuardOptions): Promise<void> => {
+  await requireAdmin(options);
+  await withholdFromPersonal(options);
+};

@@ -33,6 +33,7 @@ import {
   godisnjiSearchKeyOf,
   godisnjiSearchOf,
   godisnjiSearchRewriteOf,
+  GODISNJI_PERSONAL,
   godisnjiViewOf,
   leaveOverviewAriaSortOf,
   leaveOverviewChipChoiceOf,
@@ -241,6 +242,9 @@ describe('which Godišnji the viewer gets', () => {
       GODISNJI_OWN,
     );
     expect(godisnjiViewOf({ snapshot: null, refusal: null, loading: true })).toBe(GODISNJI_LOADING);
+    // STORY 22.2 (AD-29): a personal account's admin records their own leave, never the overview.
+    expect(godisnjiViewOf({ snapshot: { ...pilot, personal: true }, refusal: null, loading: false })).toBe(GODISNJI_PERSONAL);
+    expect(godisnjiViewOf({ snapshot: { ...pilot, personal: false }, refusal: null, loading: false })).toBe(GODISNJI_OVERVIEW);
     expect(godisnjiViewOf({ snapshot: null, refusal: 'CALENDAR_UNAVAILABLE', loading: false } as never)).toBe(
       GODISNJI_UNAVAILABLE,
     );

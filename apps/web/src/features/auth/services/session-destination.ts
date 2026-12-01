@@ -40,3 +40,19 @@ export function sessionDestination(session: DestinedSession): SessionDestination
 
   return addressKind(session.user.email) === 'email' ? SETUP_DESTINATION : SIGN_OUT_DESTINATION;
 }
+
+/**
+ * STORY 22.2 (AD-29): whether the signed-in account is a PERSONAL ACCOUNT, an
+ * organization of one (22.1, 0086). THE ONE FACT the SPA's personal mode
+ * reads, beside {@link sessionDestination} for the reason that one is one
+ * function: the navigation, the route guard and every narrowed surface ask
+ * here, never a member count, a role or a missing team (an
+ * operator-provisioned organization of one would match those).
+ *
+ * LENIENT: an unread organization, a row without the flag (a cache written
+ * before 0086) or anything but `true` is an organization's. The answer routes
+ * screens only; the database refuses a second member and any team (0086).
+ */
+export function isPersonalAccount(organization: { readonly personal?: boolean | undefined } | null | undefined): boolean {
+  return organization?.personal === true;
+}

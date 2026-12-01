@@ -332,8 +332,8 @@ export interface CellLabelSource {
   readonly weekday: string;
   /** `26.09.` */
   readonly dayMonth: string;
-  /** The team's full name — never its letter. */
-  readonly teamName: string;
+  /** The team's full name — never its letter; `null` names none (a personal account's shift, story 22.2). */
+  readonly teamName: string | null;
   /** The type's name — never its letter — or `null` where no rotation is in effect. */
   readonly name: string | null;
   readonly range: string | null;
@@ -365,7 +365,7 @@ export function cellLabelOf(source: CellLabelSource, translate: CellLabelTransla
   return [
     `${source.weekday} ${source.dayMonth}`,
     ...(source.holiday === undefined ? [] : [`${translate(holidayWordMessageKey())} ${source.holiday}`]),
-    source.teamName,
+    ...(source.teamName === null ? [] : [source.teamName]),
     // STORY 21.18: an emptied cell keeps its `blagdan` slot before its groups.
     ...(source.name === null && groups.length > 0 && source.offForHoliday !== true ? [] : [source.name ?? empty]),
     ...(source.range === null ? [] : [source.range]),
@@ -432,12 +432,14 @@ export function dayListLabelsOf(
   days: readonly CalendarDay[],
   teams: readonly { readonly id: string; readonly name: string }[],
   translate: CellLabelTranslate,
+  personal = false,
 ): readonly (readonly (string | null)[])[] {
   const names = new Map(teams.map((team) => [team.id, team.name]));
 
   return days.map((day) =>
     day.shifts.map((shift) => {
-      const teamName = shift.teamId === null ? translate(noTeamMessageKey()) : names.get(shift.teamId);
+      // STORY 22.2 (AD-29): a personal account's shift names no team, not even `bez tima`.
+      const teamName = shift.teamId === null ? (personal ? null : translate(noTeamMessageKey())) : names.get(shift.teamId);
 
       if (teamName === undefined) return null;
 

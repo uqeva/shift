@@ -3,7 +3,7 @@ import { createRoute } from '@tanstack/react-router';
 import { LeaveRequestReviewBody } from '@/features/leave/components/leave-request-review-body';
 import { useLeaveRequestReview } from '@/features/leave/hooks/use-leave-request-review';
 import { LEAVE_REQUEST_REVIEW_HEADING_ID } from '@/features/leave/utils/element-ids';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 
 /**
@@ -52,7 +52,7 @@ export function ZaOdlukuRequestScreen() {
 export const zaOdlukuRequestRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/za-odluku/zahtjev/$requestId',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: ZaOdlukuRequestScreen,
 });

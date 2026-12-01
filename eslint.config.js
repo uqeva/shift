@@ -135,7 +135,7 @@ export const FEATURE_PUBLIC = {
     'services/address', // pages
     'services/organization-switch', // pages (retro 10 A5: the other-organization offer)
     'services/return-target', // pages, router
-    'services/session-destination', // pages (story 19.2, AD-24: the one router the guards share)
+    'services/session-destination', // pages; calendar, hours, leave, navigation, onboarding, organization, today (story 22.2: `isPersonalAccount`)
     'services/set-password', // pages
     'services/sign-out', // navigation
     'services/signup', // pages (story 19.2: AD-21's SPA switch and `/potvrda`'s search)
@@ -357,6 +357,8 @@ export const FEATURE_PUBLIC = {
   // shared admin guard, and `/ljudi` reads its level through the same read.
   navigation: [
     'services/admin-guard', // pages
+    // STORY 22.2 (AD-29): the account-mode reader the router binds, and its type for the context.
+    'services/account-mode', // pages, router
     'services/profile', // teams
     'services/role', // calendar, members, pages, router, teams, today
     'utils/destinations', // calendar, hours, leave, members, pages, today
@@ -383,6 +385,8 @@ export const FEATURE_PUBLIC = {
   organization: [
     'components/lockup', // navigation, onboarding
     'hooks/logo-url', // navigation, onboarding
+    // STORY 22.2 (AD-29): the personal mode's one fact, for a component's words.
+    'hooks/use-personal-account', // calendar, today
     'services/snapshot', // conflicts, history, hour-bands, leave, members, navigation, onboarding, teams, today
     'utils/accent', // navigation
     // STORY 21.20: a team's own minimum is entered as the organization's is, one parse.

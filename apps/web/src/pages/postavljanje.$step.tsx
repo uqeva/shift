@@ -13,7 +13,7 @@ import { MemberTable } from '@/features/members/components/member-table';
 import { useMemberCreate, type MemberAddNavigate } from '@/features/members/hooks/use-member-create';
 import { useMemberList, type MembersNavigate } from '@/features/members/hooks/use-member-list';
 import { membersMessageKey, membersRetryMessageKey, type MembersSearch } from '@/features/members/services/list';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireAdmin, withholdFromPersonal } from '@/features/navigation/services/admin-guard';
 import { RotationPrerequisites, RotationTypesNote } from '@/features/onboarding/components/rotation-step-parts';
 import { SetupFrame } from '@/features/onboarding/components/setup-frame';
 import { SetupSummary } from '@/features/onboarding/components/setup-summary';
@@ -311,6 +311,8 @@ export const setupStepRoute = createRoute({
 
     // THE SHARED ADMIN GUARD: a member goes to *Danas*.
     await requireAdmin(options);
+    // STORY 22.2 (AD-29): steps 2–7 are never a personal account's: it goes to *Danas*.
+    await withholdFromPersonal(options);
 
     // An unknown step is step 2, replacing the entry.
     if (frameStepOfSlug(params.step) === null) {

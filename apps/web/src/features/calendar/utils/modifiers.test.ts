@@ -339,4 +339,18 @@ describe("the day list's button names (story 3.4b)", () => {
       ['subota 26.09.', 'Smjena A', 'Noć', '19:00–07:00', t('kalendar.modifier.leave')].join(LABEL_SEPARATOR),
     );
   });
+
+  it("names no team for a personal account's teamless shift, not even `bez tima` (story 22.2, AD-29)", () => {
+    const days = [{ ...day, shifts: [{ teamId: null, cell, viaOverride: false }] }] as unknown as Parameters<
+      typeof dayListLabelsOf
+    >[0];
+
+    expect(dayListLabelsOf(days, teams, translate, true)[0]?.[0]).toBe(
+      ['subota 26.09.', 'Noć', '19:00–07:00', t('kalendar.modifier.leave')].join(LABEL_SEPARATOR),
+    );
+    // An organization's teamless shift still says `bez tima`, exactly as before.
+    expect(dayListLabelsOf(days, teams, translate)[0]?.[0]).toBe(
+      ['subota 26.09.', t('kalendar.cell.noTeam'), 'Noć', '19:00–07:00', t('kalendar.modifier.leave')].join(LABEL_SEPARATOR),
+    );
+  });
 });

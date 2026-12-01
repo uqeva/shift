@@ -434,7 +434,8 @@ describe('the screen is read at all, so every sweep below means something', () =
     // A HUNDRED AND TWENTY-THREE SINCE STORY 21.13: *Zamjena*'s rules.
     // A HUNDRED AND TWENTY-FOUR SINCE STORY 21.14: *Pokrij cijelo odsustvo*'s rules.
     // A HUNDRED AND TWENTY-FIVE SINCE STORY 21.11: *Sezona*'s rules.
-    expect(KEY_SOURCES).toHaveLength(125);
+    // A HUNDRED AND TWENTY-SIX SINCE STORY 22.2: the contact line.
+    expect(KEY_SOURCES).toHaveLength(126);
   });
 
   // Vacuous-pass guard. A renamed or moved file would make each "contains no"
@@ -911,7 +912,8 @@ describe('the screen is read at all, so every sweep below means something', () =
     const found = readdirSync(SHIFT_TYPE_FEATURE, { recursive: true, encoding: 'utf8' })
       .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
       .map((name) => join(SHIFT_TYPE_FEATURE, name));
-    const pages = new Set([SHIFT_TYPE_LIST_PAGE, SHIFT_TYPE_EDIT_PAGE]);
+    // STORY 22.2: *Moj turnus*, a personal account's page over the same list.
+    const pages = new Set([SHIFT_TYPE_LIST_PAGE, SHIFT_TYPE_EDIT_PAGE, join(srcRoot, 'pages', 'moj-turnus.tsx')]);
 
     expect(found, 'the walk reaches the feature root').toContain(
       join(SHIFT_TYPE_FEATURE, 'shift-type-screens.fixture.ts'),

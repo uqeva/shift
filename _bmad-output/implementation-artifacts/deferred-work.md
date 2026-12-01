@@ -2572,14 +2572,32 @@
 ## Deferred from: correct course, personal accounts (2026-12-01)
 
 - source_spec: `_bmad-output/planning-artifacts/sprint-change-proposal-2026-12-01-personal-accounts.md`
-  summary: OWNER the operator, with story 22.5. Once 22.5 ships, `require-config.mjs` refuses `VITE_SIGNUP_ENABLED` for any environment without `VITE_LEGAL_BASE_URL`, and staging's door is open, so staging's web build needs `VITE_LEGAL_BASE_URL` (its landing hostname, serving placeholder legal pages) and `VITE_CONTACT_EMAIL` set before the first staging deploy of 22.2/22.5. This supersedes `SECURITY-REVIEW-EPIC-19.md` H 5b's "staging shows none".
+  summary: RESOLVED in part (DEPLOY.md §4 and §8.2 now name `VITE_CONTACT_EMAIL` and say staging needs it before 22.2 deploys there; production refuses to deploy without it) by 22.2 (2026-12-01) — the operator still sets both variables on staging, and 22.5 adds `VITE_LEGAL_BASE_URL`'s refusal. Before: OWNER the operator, with story 22.5. Once 22.5 ships, `require-config.mjs` refuses `VITE_SIGNUP_ENABLED` for any environment without `VITE_LEGAL_BASE_URL`, and staging's door is open, so staging's web build needs `VITE_LEGAL_BASE_URL` (its landing hostname, serving placeholder legal pages) and `VITE_CONTACT_EMAIL` set before the first staging deploy of 22.2/22.5. This supersedes `SECURITY-REVIEW-EPIC-19.md` H 5b's "staging shows none".
   evidence: Proposal §4.4; AD-21 and AD-28 amendments of 2026-12-01.
 - source_spec: `_bmad-output/planning-artifacts/sprint-change-proposal-2026-12-01-personal-accounts.md`
   summary: OWNER the founder (P-2). Organizations founded by signup on staging before 22.1's migration stay organizations (`personal = false`), with every surface; the migration deletes and converts nothing. The operator may convert or delete them by hand after the founder says which (`signup-report.sql` lists them).
   evidence: Proposal §6 P-2.
 - source_spec: `_bmad-output/implementation-artifacts/spec-22-1-signing-up-makes-a-personal-account.md`
-  summary: OWNER story 22.3 (with 22.2's guard). A personal account still sees the *Danas* card *Postavljanje: još 5 koraka* and can open steps 2-7, whose teams and people steps 0086 now refuses (`PERSONAL_ACCOUNT_SINGLE`).
+  summary: RESOLVED in part (the card and *Nastavi postavljanje* are withheld from a personal account, and `/postavljanje/<korak>` sends it to *Danas*) by 22.2 (2026-12-01) — 22.3 still owns the personal account's own card (*Upiši svoj turnus*). Before: OWNER story 22.3 (with 22.2's guard). A personal account still sees the *Danas* card *Postavljanje: još 5 koraka* and can open steps 2-7, whose teams and people steps 0086 now refuses (`PERSONAL_ACCOUNT_SINGLE`).
   evidence: review 1 of 22.1 (Blind Hunter). The card's condition is `founded_by` set (19.4); AD-24 as amended moves it to `personal` with two facts in 22.3, and 22.2's guard sends a personal account away from `/postavljanje/<korak>`. Staging only until then: production's door is shut.
 - source_spec: `_bmad-output/implementation-artifacts/spec-22-1-signing-up-makes-a-personal-account.md`
-  summary: OWNER story 22.2. A team insert the SPA sends in a personal account meets P0001 `PERSONAL_ACCOUNT_SINGLE` and shows the teams surface's generic failure; only `admin-auth`'s member path has its own code and message.
+  summary: RESOLVED by 22.2 (2026-12-01) — no team surface stays reachable in a personal account: `/timovi-i-raspored`, `/postavljanje/<korak>` (*Timovi*), `/ljudi` and its children (the member page's team card) send it to *Danas* through `withholdFromPersonal`, so the SPA sends no team insert there and the code needs no message of its own (the database still refuses a crafted one). Before: OWNER story 22.2. A team insert the SPA sends in a personal account meets P0001 `PERSONAL_ACCOUNT_SINGLE` and shows the teams surface's generic failure; only `admin-auth`'s member path has its own code and message.
   evidence: review 1 of 22.1 (Blind Hunter). 22.2 hides *Timovi i raspored* from a personal account and may map the code there if any team surface stays reachable.
+
+## Deferred from: story 22.2, a personal account sees only its own app (2026-12-01)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-22-2-a-personal-account-sees-only-its-own-app.md`
+  summary: OWNER story 22.3. Until 22.3, `/moj-turnus` shows *Moje smjene* only, and *Ljudi* (the member page's schedule source and single days) is hidden from a personal account, so a personal account cannot set its turnus or a single day from the app. 22.3 composes them on `/moj-turnus`.
+  evidence: Spec 22.2 § Epic AC Deviations (NARROWED "*Moj turnus*"). Staging only: production's door is shut.
+- source_spec: `_bmad-output/implementation-artifacts/spec-22-2-a-personal-account-sees-only-its-own-app.md`
+  summary: OWNER story 22.6 (the D-S5 review). A personal account's email and push links still go through `/prijava/<slug>?povratak=…` with its generated slug (`o-…`, 22.1), so the slug the app never shows appears in a link a personal account receives. It routes correctly (the email identity signs in by address); whether personal links should use bare `/prijava` is a review question.
+  evidence: Story 22.2 investigation of `supabase/functions/notify/messages.ts` (`linkOf`, `signInPathOf`).
+- source_spec: `_bmad-output/implementation-artifacts/spec-22-2-a-personal-account-sees-only-its-own-app.md`
+  summary: OWNER a later story (perf). A personal account's admin still makes *Godišnji*'s overview reads (members, overview records) and *Sati*'s organization-wide leave and resolution reads, though it renders its own surfaces; the reads are its own data (one person), so only the cost is wasted.
+  evidence: review 1 of 22.2 (Blind Hunter); `use-leave-overview.ts` and `use-hours.ts` decide reads by role.
+- source_spec: `_bmad-output/implementation-artifacts/spec-22-2-a-personal-account-sees-only-its-own-app.md`
+  summary: OWNER story 22.3. For a personal account `/postavke-rotacije` renders *Moj turnus*'s list (a shift type's edit dialog draws over it and closes back to it), so after editing a shift type the URL is not `/moj-turnus` and no destination is marked current. 22.3 should give the personal page its own edit route or return target.
+  evidence: review 1 of 22.2 (Blind Hunter); spec 22.2 Spec Change Log.
+- source_spec: `_bmad-output/implementation-artifacts/spec-22-2-a-personal-account-sees-only-its-own-app.md`
+  summary: OWNER story 22.6 (personal fixture). No DB-backed case proves 0087's claim returns `personal = true` for a personal account's row and that `notify` then drops the name; only the scaffold pin and the render cases cover it. The e2e runs `Desktop Chrome` only, so the personal phone tabs and the *Više* sheet's contact line are unit-tested, not driven.
+  evidence: review 1 of 22.2 (Unrun DB Test Auditor, Blind Hunter).

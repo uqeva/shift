@@ -16,7 +16,14 @@ import {
 import { MESSAGE_OF_CODE, OBAVIJESTI, SETTINGS_PATH, linkPathOf, type MessageKey } from '../../../supabase/functions/notify/messages';
 import { LJUDI_DIRECTORY, LJUDI_TABLE, ljudiViewOf, mayReadMembers } from '@/features/members/services/list';
 import { DESTINATIONS, destinationsFor } from '@/features/navigation/utils/destinations';
-import { adminGuard, requireAdmin } from '@/features/navigation/services/admin-guard';
+import {
+  adminGuard,
+  requireAdmin,
+  requireOrganizationAdmin,
+  withholdFromPersonal,
+} from '@/features/navigation/services/admin-guard';
+import { routeAccountMode, type AccountMode } from '@/features/navigation/services/account-mode';
+import { MojTurnusScreen, mojTurnusRoute } from '@/pages/moj-turnus';
 import {
   MEMBER_ROLES,
   MEMBER_ROLE_REFUSED,
@@ -266,6 +273,8 @@ const DESTINATION_ROUTES = [
     route: postavkeRotacijeRoute,
     component: PostavkeRotacijeScreen,
   },
+  // STORY 22.2: *Moj turnus*, a personal account's own shifts, admin-only.
+  { id: '/_app/moj-turnus', path: '/moj-turnus', route: mojTurnusRoute, component: MojTurnusScreen },
   {
     id: '/_app/organizacija',
     path: '/organizacija',
@@ -303,9 +312,12 @@ const DESTINATION_ROUTES = [
 //
 // `/ljudi` LEFT IN STORY 7.17: a member reaches it as the read-only directory,
 // so it is in `ROLE_SCOPED_PATHS` below instead.
-const ROLE_GUARDED_PATHS: readonly string[] = DESTINATIONS.filter(
-  (destination) => !destination.roles.includes('member_role'),
-).map((destination) => destination.path);
+// STORY 22.2: one path per route, as `/organizacija` is two entries (*Organizacija*, *Postavke*).
+const ROLE_GUARDED_PATHS: readonly string[] = [
+  ...new Set(
+    DESTINATIONS.filter((destination) => !destination.roles.includes('member_role')).map((destination) => destination.path),
+  ),
+];
 
 /**
  * STORY 7.17: destinations every role reaches whose `beforeLoad` decides WHICH
@@ -342,6 +354,24 @@ const SEARCH_REDIRECT_PATHS: readonly string[] = ['/sati', '/godisnji'];
  * eight destinations and what may carry a guard of its own. This table is about
  * the guard itself.
  */
+/**
+ * STORY 22.2 (AD-29, P-3): the admin routes hidden from a personal account,
+ * which register `requireOrganizationAdmin` (the admin guard, then
+ * `withholdFromPersonal`). Every other admin route registers `requireAdmin`.
+ */
+const ORGANIZATION_ADMIN_PATHS: readonly string[] = [
+  '/za-odluku',
+  '/za-odluku/$memberId/$date/$teamId',
+  '/za-odluku/zahtjev/$requestId',
+  '/za-odluku/zamjena/$requestId',
+  '/rucni-raspored',
+  '/ljudi/$id',
+  '/ljudi/smjene',
+  '/ljudi/smjene/$id',
+  '/povijest-promjena',
+  '/timovi-i-raspored',
+];
+
 const LEVEL_GUARDED_ROUTES = [
   // THE ADMIN ROUTE GUARD FIX: the two `ADMIN_ONLY` destinations that carried
   // no guard, now copies of the same one.
@@ -434,6 +464,8 @@ const LEVEL_GUARDED_ROUTES = [
   // STORY 21.4: the month planned by hand, a destination admin-only, a copy of
   // the same guard.
   { id: '/_app/rucni-raspored', path: '/rucni-raspored', route: rucniRasporedRoute, component: RucniRasporedScreen },
+  // STORY 22.2: *Moj turnus*, a personal account's own shifts, admin-only.
+  { id: '/_app/moj-turnus', path: '/moj-turnus', route: mojTurnusRoute, component: MojTurnusScreen },
   // STORY 21.26: *Timovi i raspored*, a destination admin-only, a copy of the same guard.
   {
     id: '/_app/timovi-i-raspored',
@@ -517,6 +549,8 @@ describe('the shell route tree', () => {
       // block below pins that by matching it.
       '/_app/ljudi/smjene',
       '/_app/ljudi/smjene/$id',
+      // STORY 22.2. *Moj turnus*, a personal account's own shifts.
+      '/_app/moj-turnus',
       // STORY 10.3. The person's own notification settings, for every role,
       // reached from a fixed row in *Više* and the profile menu only.
       '/_app/obavijesti',
@@ -898,7 +932,8 @@ describe('the eight destinations are registered and each renders its own screen'
     // link to nowhere that neither file can notice alone: the table's test
     // resolves keys against `hr.json` and never sees the router, and the
     // assertions above read the router and never see the table.
-    expect([...DESTINATIONS.map((destination) => destination.path)].sort()).toEqual(
+    // STORY 22.2: `/organizacija` is two entries, one route.
+    expect([...new Set(DESTINATIONS.map((destination) => destination.path))].sort()).toEqual(
       [...DESTINATION_ROUTES.map((destination) => destination.path)].sort(),
     );
   });
@@ -2727,8 +2762,8 @@ describe('/ljudi decides its content by permission level, and the admin screens 
       // STORY 9.4: one leave request's decision screen. FIFTEEN SINCE STORY
       // 12.4: one swap's decision screen. SIXTEEN SINCE STORY 14.2: the change history.
       // SEVENTEEN SINCE STORY 21.4: *Ručni raspored*. EIGHTEEN SINCE STORY 21.26:
-      // *Timovi i raspored*.
-      expect(LEVEL_GUARDED_ROUTES).toHaveLength(18);
+      // *Timovi i raspored*. NINETEEN SINCE STORY 22.2: *Moj turnus*.
+      expect(LEVEL_GUARDED_ROUTES).toHaveLength(19);
       for (const { path, route } of LEVEL_GUARDED_ROUTES) {
         expect(
           (route.options as { beforeLoad?: unknown }).beforeLoad,
@@ -2942,6 +2977,11 @@ describe('/ljudi decides its content by permission level, and the admin screens 
           expect(registered, `${path} carries the plain guard and lets an admin onto no screen`).not.toBe(
             requireAdmin,
           );
+        } else if (ORGANIZATION_ADMIN_PATHS.includes(path)) {
+          // STORY 22.2: the shared admin guard, then the one personal guard, as one registered function.
+          expect(registered, `${path} carries a guard of its own rather than requireOrganizationAdmin`).toBe(
+            requireOrganizationAdmin,
+          );
         } else {
           expect(registered, `${path} carries a guard of its own rather than requireAdmin`).toBe(requireAdmin);
         }
@@ -3065,7 +3105,8 @@ describe('the roster route is for every role and is not a destination', () => {
   it('carries no beforeLoad of its own, so a member-role session reaches it', () => {
     // The database decides what a session reads (`team_roster`, `0011`); a
     // level guard here would hide a surface CAP-5 gives every member.
-    expect((smjenaRoute.options as { beforeLoad?: unknown }).beforeLoad).toBeUndefined();
+    // STORY 22.2: only the personal guard (a team's roster is an organization's), never a level guard.
+    expect((smjenaRoute.options as { beforeLoad?: unknown }).beforeLoad).toBe(withholdFromPersonal);
   });
 
   it('is in neither destination list, nor any guarded list', () => {
@@ -3145,7 +3186,8 @@ describe('the leave request form is not a destination and carries no guard of it
   });
 
   it('carries no beforeLoad: the role is the calendar snapshot\'s, read on the screen, as on Godišnji', () => {
-    expect((godisnjiZatraziRoute.options as { beforeLoad?: unknown }).beforeLoad).toBeUndefined();
+    // STORY 22.2: only the personal guard (a personal account records its leave, never requests it).
+    expect((godisnjiZatraziRoute.options as { beforeLoad?: unknown }).beforeLoad).toBe(withholdFromPersonal);
   });
 
   it('is in neither destination list, nor any guarded list', () => {
@@ -3169,7 +3211,8 @@ describe('the swap proposal is not a destination and carries no guard of its own
   });
 
   it("carries no beforeLoad: the role is the calendar snapshot's, read on the screen, and an admin is sent to /kalendar", () => {
-    expect((kalendarZamjenaRoute.options as { beforeLoad?: unknown }).beforeLoad).toBeUndefined();
+    // STORY 22.2: only the personal guard (a personal account has no one to swap with).
+    expect((kalendarZamjenaRoute.options as { beforeLoad?: unknown }).beforeLoad).toBe(withholdFromPersonal);
   });
 
   it('is in neither destination list, nor any guarded list', () => {
@@ -3324,5 +3367,77 @@ describe('the set-password step opens only to a flagged session (story 7.8)', ()
     } finally {
       logged.mockRestore();
     }
+  });
+});
+
+describe('a personal account is sent from an organization\'s routes to Danas, by one guard (story 22.2, AD-29)', () => {
+  const ADMIN = (): Promise<MemberRoleOutcome> => Promise.resolve({ ok: true, role: 'admin' });
+  const mode = (answer: AccountMode) => () => Promise.resolve(answer);
+
+  /** The routes hidden from a personal account, each by its registered guard. */
+  const HIDDEN = [
+    ...LEVEL_GUARDED_ROUTES.filter((entry) => ORGANIZATION_ADMIN_PATHS.includes(entry.path)).map((entry) => ({
+      path: entry.path,
+      route: entry.route as { readonly options: unknown },
+    })),
+    { path: '/ljudi', route: ljudiRoute as { readonly options: unknown } },
+    { path: '/smjene/$id', route: smjenaRoute as { readonly options: unknown } },
+    { path: '/godisnji/zatrazi', route: godisnjiZatraziRoute as { readonly options: unknown } },
+    { path: '/kalendar/zamjena', route: kalendarZamjenaRoute as { readonly options: unknown } },
+  ];
+
+  async function run(route: { readonly options: unknown }, answer: AccountMode | undefined): Promise<unknown> {
+    const beforeLoad = (route.options as { beforeLoad?: (options: unknown) => Promise<unknown> }).beforeLoad;
+
+    if (beforeLoad === undefined) throw new Error('no guard');
+
+    try {
+      await beforeLoad({
+        context: {
+          currentMemberRole: ADMIN,
+          ...(answer === undefined ? {} : { currentAccountMode: mode(answer) }),
+        },
+        params: {},
+        location: { href: '/', search: {} },
+        cause: 'enter',
+      });
+
+      return undefined;
+    } catch (thrown) {
+      return thrown;
+    }
+  }
+
+  it('names every hidden route the story lists, and every organization-admin path is driven', () => {
+    expect(ORGANIZATION_ADMIN_PATHS.every((path) => HIDDEN.some((entry) => entry.path === path))).toBe(true);
+    expect(HIDDEN).toHaveLength(ORGANIZATION_ADMIN_PATHS.length + 4);
+    // Setup's steps 2–7 run the same guard after the admin guard, in their own session checks.
+    expect(readFileSync(new URL('./pages/postavljanje.$step.tsx', import.meta.url), 'utf8')).toMatch(
+      /await requireAdmin\(options\);\s+\/\/ STORY 22\.2[^\n]*\n\s+await withholdFromPersonal\(options\);/,
+    );
+  });
+
+  it.each(HIDDEN)('sends a personal account from $path to Danas, replacing the entry', async ({ route }) => {
+    const thrown = await run(route, 'personal');
+
+    expect(isRedirect(thrown)).toBe(true);
+    expect((thrown as { options: { to?: string; replace?: boolean } }).options).toMatchObject({
+      to: '/danas',
+      replace: true,
+    });
+  });
+
+  it.each(HIDDEN)('lets an organization\'s admin onto $path, and admits when no mode is read', async ({ route }) => {
+    expect(await run(route, 'organization')).toBeUndefined();
+    expect(await run(route, undefined)).toBeUndefined();
+  });
+
+  it('keeps Moj turnus and the organization\'s settings page open to a personal account', async () => {
+    expect(await run(mojTurnusRoute as { readonly options: unknown }, 'personal')).toBeUndefined();
+    expect(await run(organizacijaRoute as { readonly options: unknown }, 'personal')).toBeUndefined();
+  });
+
+  it('binds the shipped account-mode reader into the router context, by identity', () => {
+    expect((router.options.context as { currentAccountMode?: unknown }).currentAccountMode).toBe(routeAccountMode);
   });
 });

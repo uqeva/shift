@@ -11,11 +11,14 @@ import { skippedTests } from '../scripts/ci/assert-no-skipped.mjs';
 import { checkMigrations, parseMigrationList } from '../scripts/ci/check-migrations.mjs';
 import { normalizeOrigins } from '../scripts/ci/origins.mjs';
 import {
+  CONTACT_EMAIL,
+  contactEmailProblem,
   describe as describeProblems,
   missing,
   parseRequirements,
   problems,
   refusedFor,
+  requiredFor,
   vapidPairProblem,
 } from '../scripts/ci/require-config.mjs';
 import { rewriteAuthUrls, stripComment, withoutLocalRateLimits } from '../scripts/ci/set-auth-urls.mjs';
@@ -34,6 +37,8 @@ import { LOCAL_APP_ORIGIN, LOCAL_VAPID_PUBLIC_KEY, freshInvokeSecret, renderEnvF
  */
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+/** Story 22.2: a contact address on no reserved domain, for require-config's production rule. */
+const CONTACT = 'kontakt@primjer.hr';
 const configToml = readFileSync(join(repoRoot, 'supabase', 'config.toml'), 'utf8');
 const scratch = mkdtempSync(join(tmpdir(), 'shift-ci-scripts-'));
 
@@ -247,7 +252,9 @@ describe('write-local-env: the E2E env files from supabase status', () => {
 
     expect(files.web).toBe(
       'VITE_SUPABASE_URL=http://127.0.0.1:54321\nVITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_local\n' +
-        `VITE_VAPID_PUBLIC_KEY=${LOCAL_VAPID_PUBLIC_KEY}\nVITE_SIGNUP_ENABLED=true\n`,
+        `VITE_VAPID_PUBLIC_KEY=${LOCAL_VAPID_PUBLIC_KEY}\nVITE_SIGNUP_ENABLED=true\n` +
+        // Story 22.2 (P-7): a reserved placeholder, never a deployed address.
+        'VITE_CONTACT_EMAIL=kontakt@example.invalid\n',
     );
     // Story 10.4: a public key's shape (65 bytes, unpadded base64url), never a private one's.
     expect(LOCAL_VAPID_PUBLIC_KEY).toMatch(/^[A-Za-z0-9_-]{87}$/);
@@ -480,13 +487,40 @@ describe('require-config: a deploy names what it is missing', () => {
     const refused = run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_SIGNUP_ENABLED: 'true' });
     expect(refused.status).toBe(1);
     expect(refused.stdout).toContain('::error title=Refused variable::VITE_SIGNUP_ENABLED is set for "production"');
-    expect(run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x' }).status).toBe(0);
+    expect(run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_CONTACT_EMAIL: CONTACT }).status).toBe(0);
     expect(
       run('require-config.mjs', ['--environment', 'staging', 'var:SUPABASE_PROJECT_REF'], {
         SUPABASE_PROJECT_REF: 'x',
         VITE_SIGNUP_ENABLED: 'true',
       }).status,
     ).toBe(0);
+  });
+
+  it('requires a real VITE_CONTACT_EMAIL for production, and never for staging (story 22.2, AD-29, P-7)', () => {
+    expect(requiredFor('production', { VITE_CONTACT_EMAIL: CONTACT })).toEqual([]);
+    expect(requiredFor('production', {}).map(({ name, reason }) => `${name} ${reason}`)).toEqual(['VITE_CONTACT_EMAIL is not set']);
+    expect(requiredFor('production', { VITE_CONTACT_EMAIL: ` ${CONTACT}` })).toHaveLength(1);
+    for (const placeholder of ['kontakt@example.invalid', 'info@example.com', 'a@b.example', 'a@x.test', 'a@localhost.', 'kontakt', 'a b@primjer.hr']) {
+      expect(requiredFor('production', { VITE_CONTACT_EMAIL: placeholder }), placeholder).toHaveLength(1);
+    }
+    expect(contactEmailProblem('kontakt@example.invalid')).toMatch(/reserved or placeholder/);
+    expect(requiredFor('staging', {})).toEqual([]);
+    // No IP literal and nothing a mailto: would read as more than the address.
+    for (const odd of ['a@127.0.0.1', 'a@b.hr?subject=x', 'a@b.hr#x', 'a%b@primjer.hr', 'a@b/c.hr']) {
+      expect(contactEmailProblem(odd), odd).not.toBeNull();
+    }
+    // One pattern in the deploy check and the app.
+    expect(readFileSync(join(repoRoot, 'apps', 'web', 'src', 'lib', 'contact.ts'), 'utf8')).toContain(
+      `export const CONTACT_EMAIL = /${CONTACT_EMAIL.source}/;`,
+    );
+
+    const args = ['--environment', 'production', 'var:SUPABASE_PROJECT_REF'];
+    const refused = run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_CONTACT_EMAIL: 'kontakt@example.invalid' });
+    expect(refused.status).toBe(1);
+    expect(refused.stdout).toContain('::error title=Required variable::VITE_CONTACT_EMAIL is a reserved or placeholder domain');
+    expect(refused.stdout).not.toContain('kontakt@example.invalid');
+    expect(run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x' }).status).toBe(1);
+    expect(run('require-config.mjs', ['--environment', 'staging', 'var:SUPABASE_PROJECT_REF'], { SUPABASE_PROJECT_REF: 'x' }).status).toBe(0);
   });
 
   it('exits 2 when given nothing to check, or a malformed requirement', () => {

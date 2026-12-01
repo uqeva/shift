@@ -80,6 +80,9 @@ export function renderEnvFiles(status, remindInvokeSecret = freshInvokeSecret())
       // the signup screens. Never a deployed value: the deploy action's build
       // reads only the checked repository variable.
       'VITE_SIGNUP_ENABLED=true',
+      // Story 22.2 (P-7): the contact line's address, a reserved placeholder
+      // locally; a deployed build reads the environment's variable only.
+      'VITE_CONTACT_EMAIL=kontakt@example.invalid',
       '',
     ].join('\n'),
     functions: [

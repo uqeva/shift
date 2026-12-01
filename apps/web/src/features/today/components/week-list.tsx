@@ -9,6 +9,7 @@ import { MODIFIER_LEAVE, glyphOf } from '@/features/calendar/utils/modifiers';
 import { dayEmptyMessageKey } from '@/features/calendar/utils/empty-day';
 import { MODE_MOJ, type CalendarDay } from '@/features/calendar/utils/month';
 import type { TodayWeekDay } from '@/features/today/services/today';
+import { usePersonalAccount } from '@/features/organization/hooks/use-personal-account';
 import { t } from '@/lib/i18n';
 
 /** The leave mark's glyph, as the calendar draws it. */
@@ -37,7 +38,7 @@ function renderLeave(day: CalendarDay): ReactNode {
  * on a day the viewer is inactive); and on a
  * leave day `Godišnji` in words.
  */
-function renderDay({ day, onLeave }: TodayWeekDay): ReactNode {
+function renderDay({ day, onLeave }: TodayWeekDay, personal: boolean): ReactNode {
   return (
     <li key={day.date} className="flex min-h-11 min-w-0 items-center gap-3 py-1">
       <span className="w-20 shrink-0 text-sm">
@@ -48,11 +49,11 @@ function renderDay({ day, onLeave }: TodayWeekDay): ReactNode {
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         {day.shifts.length === 0 ? (
-          <span className="text-sm text-muted-foreground">{t(dayEmptyMessageKey(day))}</span>
+          <span className="text-sm text-muted-foreground">{t(dayEmptyMessageKey(day, personal))}</span>
         ) : null}
         {day.shifts.map((shift, index) => (
           <span key={`${String(index)}-${String(shift.teamId)}`} className="flex min-w-0">
-            <CalendarCellBox cell={shift.cell} inGrid={false} noTeam={shift.teamId === null} />
+            <CalendarCellBox cell={shift.cell} inGrid={false} noTeam={shift.teamId === null && !personal} />
           </span>
         ))}
         {onLeave ? renderLeave(day) : null}
@@ -68,6 +69,7 @@ function renderDay({ day, onLeave }: TodayWeekDay): ReactNode {
  */
 export function WeekList({ week }: { readonly week: readonly TodayWeekDay[] }): ReactNode {
   const headingId = useId();
+  const personal = usePersonalAccount();
 
   return (
     <Card className="min-w-0">
@@ -76,7 +78,7 @@ export function WeekList({ week }: { readonly week: readonly TodayWeekDay[] }): 
           {t('danas.week.heading')}
         </h2>
         <ol className="divide-y divide-border">
-          {week.map(renderDay)}
+          {week.map((day) => renderDay(day, personal))}
         </ol>
         <Link
           to="/kalendar"

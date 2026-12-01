@@ -1,3 +1,4 @@
+import { usePersonalAccount } from '@/features/organization/hooks/use-personal-account';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -46,6 +47,8 @@ export function TodayBody({
   readonly retryable: boolean;
   readonly onRetry: () => void;
 }): ReactNode {
+  const personal = usePersonalAccount();
+
   if (today.kind === TODAY_LOADING) return <TodaySkeleton />;
 
   if (today.kind === TODAY_UNAVAILABLE) {
@@ -71,7 +74,7 @@ export function TodayBody({
     return (
       <>
         <Card className="min-w-0 p-4 sm:p-6">
-          <p>{t(todayMessageKey(today.kind))}</p>
+          <p>{t(todayMessageKey(today.kind, personal))}</p>
         </Card>
         {/* STORY 21.8: a member on no team may still be asked to take a swap, a Personal Shift's
             above all: *Zamjene* reads its own rows, only while there is one. */}

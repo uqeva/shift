@@ -1,3 +1,4 @@
+import { usePersonalAccount } from '@/features/organization/hooks/use-personal-account';
 import { createRoute } from '@tanstack/react-router';
 import { useRef, useState, type ReactNode } from 'react';
 
@@ -61,8 +62,13 @@ import {
  * redirected before the component is ever asked for.
  */
 export function DanasScreen() {
-  const { today, tiles, date, ownTeam, role: snapshotRole, loading: todayLoading, offline, retryable, retry } = useToday();
-  const admin = showsAdminToday(useTodayRole(snapshotRole));
+  const { today, tiles, date, ownTeam, role: snapshotRole, personal, loading: todayLoading, offline, retryable, retry } = useToday();
+  // STORY 22.2 (AD-29): a personal account reads its own *Danas*, never the admin's
+  // (no *Treba tebe*, coverage, colleagues or week by team).
+  // Either snapshot naming it decides, so the admin body never mounts for one.
+  const personalCached = usePersonalAccount();
+  const roleAdmin = showsAdminToday(useTodayRole(snapshotRole));
+  const admin = roleAdmin && !personal && !personalCached;
   // STORY 19.4 (AD-24): the onboarding card's one write, the organization's own.
   const onboardingDismiss = useOnboardingDismiss();
   // Where focus lands once the card is dismissed and gone (review 1).

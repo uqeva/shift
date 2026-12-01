@@ -21,6 +21,7 @@ import { calendarMessageKey, type CalendarSnapshot } from '@/features/calendar/s
 import { PERSON_HEADING_ID } from '@/features/calendar/utils/element-ids';
 import { MONTH_HEADING_ID } from '@/features/calendar/utils/grid-keys';
 import { SWAP_NO_TEAM } from '@/features/swaps/services/swap-proposal';
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import { t } from '@/lib/i18n';
 import { formatIsoDate } from '@/lib/i18n/format';
 
@@ -59,10 +60,17 @@ function renderDayButton(
  * a button, since a day detail is a team on a date. Named in full by its
  * label (`bez tima`, `dodijeljeno ručno`), as a button would be.
  */
-function renderTeamlessShift(cell: CalendarCell, label: string | null, date: string, swapOffered: TeamlessSwapOffered): ReactNode {
+function renderTeamlessShift(
+  cell: CalendarCell,
+  label: string | null,
+  date: string,
+  swapOffered: TeamlessSwapOffered,
+  personal: boolean,
+): ReactNode {
   return (
     <span role="group" aria-label={label ?? undefined} className="flex min-h-11 min-w-0 flex-1 flex-wrap items-stretch gap-1 print:min-h-0">
-      <CalendarCellBox cell={cell} inGrid={false} noTeam labelled={label !== null} />
+      {/* STORY 22.2 (AD-29): a personal account's shift never says `bez tima`. */}
+      <CalendarCellBox cell={cell} inGrid={false} noTeam={!personal} labelled={label !== null} />
       {/* STORY 21.8: the day detail's *Predloži zamjenu*, for the one shift that has no day detail. */}
       {swapOffered?.(date) === true ? (
         <Button asChild variant="outline" className="h-11 print:hidden">
@@ -80,6 +88,7 @@ function renderDay(
   day: CalendarDay,
   labels: readonly (string | null)[],
   swapOffered: TeamlessSwapOffered,
+  personal: boolean,
 ): ReactNode {
   return (
     <li
@@ -98,7 +107,7 @@ function renderDay(
         {day.holiday === undefined ? null : <HolidayMark name={day.holiday} className="print:ml-1 print:inline-flex" />}
       </span>
       {day.shifts.length === 0 ? (
-        <span className="text-sm text-muted-foreground">{t(dayEmptyMessageKey(day))}</span>
+        <span className="text-sm text-muted-foreground">{t(dayEmptyMessageKey(day, personal))}</span>
       ) : (
         // STORY 3.6a: one row per shift — the member's own team's, then each
         // one a roster override put them on.
@@ -106,7 +115,7 @@ function renderDay(
           {day.shifts.map((shift, index) => (
             <span key={`${String(index)}-${String(shift.teamId)}`} className="flex min-w-0">
               {shift.teamId === null
-                ? renderTeamlessShift(shift.cell, labels[index] ?? null, day.date, swapOffered)
+                ? renderTeamlessShift(shift.cell, labels[index] ?? null, day.date, swapOffered, personal)
                 : renderDayButton(openDay, shift.teamId, day.date, shift.cell, labels[index] ?? null)}
             </span>
           ))}
@@ -145,7 +154,8 @@ function renderDayList(
 
   // The button's name is the grid cell's full label: the date, the team,
   // the type, the times and each mark.
-  const labels = snapshot === null ? [] : dayListLabelsOf(days.days, snapshot.teams, translateCellLabel);
+  const personal = isPersonalAccount(snapshot);
+  const labels = snapshot === null ? [] : dayListLabelsOf(days.days, snapshot.teams, translateCellLabel, personal);
 
   return (
     <>
@@ -153,7 +163,7 @@ function renderDayList(
       <ol
         aria-labelledby={ofPerson ? `${PERSON_HEADING_ID} ${MONTH_HEADING_ID}` : MONTH_HEADING_ID}
         className="divide-y divide-border px-4 pb-4">
-        {days.days.map((day, index) => renderDay(openDay, day, labels[index] ?? [], swapOffered))}
+        {days.days.map((day, index) => renderDay(openDay, day, labels[index] ?? [], swapOffered, personal))}
       </ol>
     </>
   );
@@ -241,7 +251,9 @@ export function CalendarDays({
   readonly teamlessSwapOffered?: TeamlessSwapOffered;
 }): ReactNode {
   // What is true, never an empty list: the viewer is on no team, or inactive, this month.
-  return renderDayList(snapshot, openDay, days, (inactive) => t(dayListEmptyMessageKey(inactive, false)), false, teamlessSwapOffered);
+  const personal = isPersonalAccount(snapshot);
+
+  return renderDayList(snapshot, openDay, days, (inactive) => t(dayListEmptyMessageKey(inactive, false, personal)), false, teamlessSwapOffered);
 }
 
 /** The person chosen in *Sve smjene* (story 3.3b): their name, then their day list. */

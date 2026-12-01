@@ -10,7 +10,7 @@ import { TeamListSection } from '@/features/teams/components/team-list-section';
 import { useTeamList } from '@/features/teams/hooks/use-team-list';
 import { teamsMessageKey, teamsRetryMessageKey } from '@/features/teams/services/list';
 import { t } from '@/lib/i18n';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 import { keepFocusOnAlert } from '@/utils/retry-focus';
 
@@ -101,7 +101,7 @@ export function LjudiSmjeneScreen() {
 export const ljudiSmjeneRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/ljudi/smjene',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: LjudiSmjeneScreen,
 });

@@ -50,6 +50,8 @@ export async function deliverEmail(row: ClaimedNotification, configuration: Conf
     appUrl: configuration.appUrl,
     slug: row.slug,
     organizationName: row.organization_name,
+    // Story 22.2 (0087): lenient, a claim without it is an organization's.
+    personal: row.personal === true,
   });
   if (!rendered.ok) return { result: 'transient', failureCode: rendered.code };
 

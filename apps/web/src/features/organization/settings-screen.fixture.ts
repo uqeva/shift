@@ -69,6 +69,10 @@ export const SETTINGS_SCREEN_EXEMPT: readonly { readonly file: string; readonly 
     why: 'shared with the navigation chrome and swept on its own (LOCKUP); in the set its strings and controls would count twice',
   },
   {
+    file: 'hooks/use-personal-account.ts',
+    why: 'story 22.2: the personal mode’s one fact for a component elsewhere (Danas, Kalendar); a read of the organization snapshot, no copy',
+  },
+  {
     file: 'hooks/logo-url.ts',
     why: 'the one signed-URL read shared with the chrome, swept on its own (LOGO_URL)',
   },

@@ -627,6 +627,7 @@ from that GitHub Environment (§8):
 | `VITE_SUPABASE_URL` | `https://<SUPABASE_PROJECT_REF>.supabase.co`, from the environment's `SUPABASE_PROJECT_REF` |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | the environment's `SUPABASE_PUBLISHABLE_KEY` variable (`sb_publishable_*`) |
 | `VITE_VAPID_PUBLIC_KEY` | the environment's `VAPID_PUBLIC_KEY` variable (story 10.4, §3a). Left empty, the app runs, and `/obavijesti` says push is unavailable, with no control |
+| `VITE_CONTACT_EMAIL` | the environment's `VITE_CONTACT_EMAIL` variable (story 22.2, §8.2): the address *Za tvrtke i organizacije: javi nam se* opens. Never committed. Left empty, the line is plain text; production refuses to deploy without a real one |
 
 Vite inlines `VITE_*` variables into the bundle at build time, which is why the
 secret key can never appear here.
@@ -1940,6 +1941,7 @@ environment's own; staging and production never share one (H-8).
 | `COOLIFY_API_URL` | variable | Coolify's API origin **on the tailnet**, `http://<name>.<tailnet>.ts.net:<port>` or a Tailscale address (plain http is accepted for a tailnet host only) |
 | `COOLIFY_WEB_UUID` | variable | the `shift-web` application's uuid in Coolify |
 | `COOLIFY_FUNCTIONS_UUID` | variable | the Supabase stack's (service's) uuid in Coolify |
+| `VITE_CONTACT_EMAIL` | variable | story 22.2 (AD-29, P-7): the platform's contact address, `info@<domain>`, which the app's line *Za tvrtke i organizacije: javi nam se* opens as a `mailto:` (on `/registracija`, and in a personal account's navigation and *Kalendar*). Inlined into the bundle at build time, never committed. **Production:** required; `require-config.mjs` refuses the deploy when it is missing, malformed, or on a reserved or placeholder domain (`example.*`, `.invalid`, `.test`, `localhost`). **Staging:** set it too, before the first staging deploy of story 22.2: staging's signup door is open, so a stranger's personal account shows the line, and without the variable it is plain text with no way to write (`deferred-work.md`, the staging SPA inputs, with 22.5's `VITE_LEGAL_BASE_URL`) |
 
 **5. The tailnet ACL** (the founder's): `tag:ci` may reach the two Postgres
 ports and the Coolify API port on the server, and nothing else; the OAuth

@@ -3,12 +3,14 @@ import {
   Buildings,
   Calendar,
   CalendarDots,
+  ClipboardText,
   Clock,
   ClockCounterClockwise,
   House,
   Repeat,
   Rows,
   TreePalm,
+  User,
   Users,
   UsersThree,
   type IconComponent,
@@ -65,6 +67,9 @@ const DESTINATION_ICONS: Record<NavigationKey, IconComponent> = {
   'nav.timoviIRaspored': UsersThree,
   'nav.postavkeRotacije': Repeat,
   'nav.organizacija': Buildings,
+  // STORY 22.2: the person's own turnus, and their own settings.
+  'nav.mojTurnus': ClipboardText,
+  'nav.postavke': User,
 };
 
 /**

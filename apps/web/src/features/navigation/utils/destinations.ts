@@ -70,6 +70,15 @@ export type RegisteredPath = keyof RegisteredRouter['routesByPath'];
  */
 export type DestinationGroup = 'overview' | 'settings';
 
+/**
+ * STORY 22.2 (AD-29): the two kinds of account a destination is for, as roles
+ * are DATA. An operator-provisioned organization (`organization`) sees
+ * exactly the destinations it saw before; a personal account (`personal`,
+ * `isPersonalAccount`) sees its own six. Never inferred from a member count, a
+ * role or a missing team.
+ */
+export type Audience = 'organization' | 'personal';
+
 /** One destination: the key that labels it, the path that reaches it, the
  *  roles that may, and the group it is shown under. */
 export interface Destination {
@@ -83,10 +92,18 @@ export interface Destination {
    *  (UX-DR31: a member has no configuration surface), which
    *  `destinations.test.ts` asserts. */
   readonly group: DestinationGroup;
+  /** STORY 22.2: the kinds of account that reach it (AD-29). */
+  readonly audiences: readonly Audience[];
 }
 
 const EVERYONE: readonly MemberRole[] = ['member_role', 'admin'];
 const ADMIN_ONLY: readonly MemberRole[] = ['admin'];
+/** Both kinds of account: the person's own places. */
+const ANY_ACCOUNT: readonly Audience[] = ['organization', 'personal'];
+/** An operator-provisioned organization only: teams, colleagues, decisions (P-3). */
+const ORGANIZATION_ONLY: readonly Audience[] = ['organization'];
+/** A personal account only (story 22.2). */
+const PERSONAL_ONLY: readonly Audience[] = ['personal'];
 
 /**
  * Every destination, in BINDING ORDER.
@@ -113,36 +130,53 @@ const ADMIN_ONLY: readonly MemberRole[] = ['admin'];
  * entries that make it true, instead of being asserted away at each call site.
  */
 export const DESTINATIONS: readonly [Destination, ...Destination[]] = [
-  { key: 'nav.danas', path: '/danas', roles: EVERYONE, group: 'overview' },
-  { key: 'nav.kalendar', path: '/kalendar', roles: EVERYONE, group: 'overview' },
+  { key: 'nav.danas', path: '/danas', roles: EVERYONE, group: 'overview', audiences: ANY_ACCOUNT },
+  { key: 'nav.kalendar', path: '/kalendar', roles: EVERYONE, group: 'overview', audiences: ANY_ACCOUNT },
   // ONE entry, not two. The role decides what `Sati` shows, never whether a
   // second destination by the same name exists.
-  { key: 'nav.sati', path: '/sati', roles: EVERYONE, group: 'overview' },
-  { key: 'nav.godisnji', path: '/godisnji', roles: EVERYONE, group: 'overview' },
+  { key: 'nav.sati', path: '/sati', roles: EVERYONE, group: 'overview', audiences: ANY_ACCOUNT },
+  { key: 'nav.godisnji', path: '/godisnji', roles: EVERYONE, group: 'overview', audiences: ANY_ACCOUNT },
   // ADMIN-ONLY BUT NOT A SETTING: the conflicts an admin decides are daily
   // work, so Za odluku sits under *Pregled* with the places a person works in.
-  { key: 'nav.zaOdluku', path: '/za-odluku', roles: ADMIN_ONLY, group: 'overview' },
+  { key: 'nav.zaOdluku', path: '/za-odluku', roles: ADMIN_ONLY, group: 'overview', audiences: ORGANIZATION_ONLY },
   // STORY 21.4 (UX-DR72): *Ručni raspored*, the month planned by hand.
   // ADMIN-ONLY daily work, so under *Pregled* beside *Za odluku*; on a phone
   // it is in *Više*.
-  { key: 'nav.rucniRaspored', path: '/rucni-raspored', roles: ADMIN_ONLY, group: 'overview' },
+  { key: 'nav.rucniRaspored', path: '/rucni-raspored', roles: ADMIN_ONLY, group: 'overview', audiences: ORGANIZATION_ONLY },
   // ROLE-SCOPED TOO (story 7.17): the member list for an admin, the read-only
   // directory of who is on which team for a member.
-  { key: 'nav.ljudi', path: '/ljudi', roles: EVERYONE, group: 'overview' },
+  { key: 'nav.ljudi', path: '/ljudi', roles: EVERYONE, group: 'overview', audiences: ORGANIZATION_ONLY },
   // STORY 14.2: the change history. ADMIN-ONLY (D4) and read, never set up,
   // so it sits under *Pregled* after Ljudi; on a phone it is in *Više*.
-  { key: 'nav.povijestPromjena', path: '/povijest-promjena', roles: ADMIN_ONLY, group: 'overview' },
+  { key: 'nav.povijestPromjena', path: '/povijest-promjena', roles: ADMIN_ONLY, group: 'overview', audiences: ORGANIZATION_ONLY },
   // STORY 21.26 (UX-DR84): *Timovi i raspored*, the teams, their people, their
   // rotation and the shift types on one page. ADMIN-ONLY set-up, so the first
   // of *Postavke*; on a phone it is in *Više*.
-  { key: 'nav.timoviIRaspored', path: '/timovi-i-raspored', roles: ADMIN_ONLY, group: 'settings' },
-  { key: 'nav.postavkeRotacije', path: '/postavke-rotacije', roles: ADMIN_ONLY, group: 'settings' },
-  { key: 'nav.organizacija', path: '/organizacija', roles: ADMIN_ONLY, group: 'settings' },
+  { key: 'nav.timoviIRaspored', path: '/timovi-i-raspored', roles: ADMIN_ONLY, group: 'settings', audiences: ORGANIZATION_ONLY },
+  { key: 'nav.postavkeRotacije', path: '/postavke-rotacije', roles: ADMIN_ONLY, group: 'settings', audiences: ORGANIZATION_ONLY },
+  // STORY 22.2 (AD-29, UX-DR87): *Moj turnus*, the person's own shifts and
+  // turnus; a personal account's alone (its admin is the person).
+  { key: 'nav.mojTurnus', path: '/moj-turnus', roles: ADMIN_ONLY, group: 'settings', audiences: PERSONAL_ONLY },
+  { key: 'nav.organizacija', path: '/organizacija', roles: ADMIN_ONLY, group: 'settings', audiences: ORGANIZATION_ONLY },
+  // STORY 22.2 (P-11): the same page for a personal account, named *Postavke*:
+  // its time, leave year, hour bands and holidays, nothing of an organization's.
+  { key: 'nav.postavke', path: '/organizacija', roles: ADMIN_ONLY, group: 'settings', audiences: PERSONAL_ONLY },
 ];
 
-/** The destinations a role reaches, in binding order. */
-export function destinationsFor(role: MemberRole): readonly Destination[] {
-  return DESTINATIONS.filter((destination) => destination.roles.includes(role));
+/** The kind of account a session is in (story 22.2): `isPersonalAccount`'s answer as an audience. */
+export function audienceOf(personal: boolean): Audience {
+  return personal ? 'personal' : 'organization';
+}
+
+/**
+ * The destinations a role reaches, in binding order. STORY 22.2: in a
+ * personal account (`personal`) those for its audience; an organization's
+ * list is exactly what it was.
+ */
+export function destinationsFor(role: MemberRole, personal = false): readonly Destination[] {
+  const audience = audienceOf(personal);
+
+  return DESTINATIONS.filter((destination) => destination.roles.includes(role) && destination.audiences.includes(audience));
 }
 
 /**
@@ -212,6 +246,12 @@ export const PHONE_TABS: Readonly<Record<MemberRole, PhoneTabs>> = {
   admin: ['/danas', '/kalendar', '/za-odluku', '/ljudi'],
 };
 
+/**
+ * STORY 22.2 (AD-29): a personal account's four tabs, whatever its role: its
+ * own four places, and *Moj turnus* and *Postavke* in *Više*.
+ */
+export const PERSONAL_PHONE_TABS: PhoneTabs = ['/danas', '/kalendar', '/sati', '/godisnji'];
+
 /** A list of destinations split into the two groups, each in binding order. */
 export interface GroupedDestinations {
   /** The places a person works in (*Pregled*). */
@@ -250,9 +290,9 @@ export interface PhoneNavigation {
  * The phone layout for a role: its tabs, and the remaining destinations in
  * binding order, grouped exactly as the sidebar groups them.
  */
-export function phoneNavigationFor(role: MemberRole): PhoneNavigation {
-  const reached = destinationsFor(role);
-  const tabPaths: readonly string[] = PHONE_TABS[role];
+export function phoneNavigationFor(role: MemberRole, personal = false): PhoneNavigation {
+  const reached = destinationsFor(role, personal);
+  const tabPaths: readonly string[] = personal ? PERSONAL_PHONE_TABS : PHONE_TABS[role];
   const tabs = reached.filter((destination) => tabPaths.includes(destination.path));
   const rest = reached.filter((destination) => !tabPaths.includes(destination.path));
 

@@ -1,3 +1,4 @@
+import { ContactLine } from '@/components/contact-line';
 import { createRoute, redirect } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
@@ -33,8 +34,8 @@ export function SignupScreen(): ReactNode {
                 <h1>{t('signup.heading')}</h1>
               </CardTitle>
               <CardDescription>{t('signup.lede')}</CardDescription>
-              {/* UX-DR86 (story 22.1): plain text until story 22.2's contact address. */}
-              <CardDescription>{t('signup.business')}</CardDescription>
+              {/* UX-DR86 (stories 22.1, 22.2): the contact line, a `mailto:` to the build's address. */}
+              <ContactLine className="text-sm text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <SignupForm screen={screen} />

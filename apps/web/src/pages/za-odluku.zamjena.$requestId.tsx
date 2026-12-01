@@ -3,7 +3,7 @@ import { createRoute } from '@tanstack/react-router';
 import { SwapDecisionBody } from '@/features/swaps/components/swap-decision-body';
 import { useSwapDecision } from '@/features/swaps/hooks/use-swap-decision';
 import { SWAP_DECISION_HEADING_ID } from '@/features/swaps/utils/element-ids';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 
 /**
@@ -50,7 +50,7 @@ export function ZaOdlukuSwapScreen() {
 export const zaOdlukuSwapRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/za-odluku/zamjena/$requestId',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: ZaOdlukuSwapScreen,
 });

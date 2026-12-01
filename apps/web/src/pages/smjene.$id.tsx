@@ -9,6 +9,7 @@ import { TeamRoster } from '@/features/teams/components/team-roster';
 import { useTeamRoster } from '@/features/teams/hooks/use-team-roster';
 import { teamRosterMessageKey } from '@/features/teams/services/roster';
 import { t } from '@/lib/i18n';
+import { withholdFromPersonal } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 
 /**
@@ -79,5 +80,7 @@ function RosterScreen({ id }: { readonly id: string }) {
 export const smjenaRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/smjene/$id',
+  /** STORY 22.2 (AD-29): an organization's route; a personal account goes to *Danas*. */
+  beforeLoad: withholdFromPersonal,
   component: SmjenaScreen,
 });

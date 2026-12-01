@@ -1,3 +1,5 @@
+import { ContactLine } from '@/components/contact-line';
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -399,7 +401,15 @@ export function AppChrome({ children }: AppChromeProps) {
   const refusal: MemberRoleFailure | SignOutFailure | null = failure ?? roleFailure;
   // The phone layout, read off the table like the sidebar's list. No role, no
   // tabs and an empty *Više* — which still opens, for the theme and Odjava.
-  const phone = role === null ? null : phoneNavigationFor(role);
+  // STORY 22.2 (AD-29): a personal account's destinations, by data
+  // (`destinationsFor`'s audience), from the one organization fact.
+  const personal = isPersonalAccount(organization);
+  // HELD while the organization is first read (review 1 of 22.2): a personal
+  // account must never be offered an organization's places, even for a frame.
+  // A failed read draws an organization's (the guard is navigation; the
+  // database is the control).
+  const accountPending = organizationRead.isPending;
+  const phone = role === null || accountPending ? null : phoneNavigationFor(role, personal);
   const more: GroupedDestinations = phone === null ? { overview: [], settings: [] } : phone.more;
   // *Više* is current while the page is one of the destinations it holds, so
   // the bar always marks where the person is, and it names that place under
@@ -933,9 +943,9 @@ export function AppChrome({ children }: AppChromeProps) {
    * failure state are `renderDestinations`'s, as before.
    */
   function renderSidebar(): ReactNode {
-    if (memberShown.isPending || role === null) return renderDestinations([], PLACE.sidebar);
+    if (memberShown.isPending || role === null || accountPending) return renderDestinations([], PLACE.sidebar);
 
-    return labelledGroups(groupDestinations(destinationsFor(role)), sidebarGroupIds).map((group) =>
+    return labelledGroups(groupDestinations(destinationsFor(role, personal)), sidebarGroupIds).map((group) =>
       group.rows.length === 0 ? null : (
         // A NAMED GROUP, NOT A HEADED SECTION: the sidebar sits beside every
         // page, and a heading here would join each page's own outline.
@@ -1035,6 +1045,8 @@ export function AppChrome({ children }: AppChromeProps) {
         </div>
         {renderInstall(PLACE.sheet)}
         {renderSignOut()}
+        {/* STORY 22.2 (UX-DR87, P-7): where an organization's places were, the contact line. */}
+        {personal ? <ContactLine className="text-sm text-muted-foreground" /> : null}
       </Dialog>
     );
   }
@@ -1149,6 +1161,10 @@ export function AppChrome({ children }: AppChromeProps) {
         </nav>
         <div className="flex flex-col gap-3 border-t pt-3">
           {renderProfile()}
+          {/* STORY 22.2 (UX-DR87, P-7): the sidebar's foot, a personal account's contact line; not on the rail. */}
+          {personal ? (
+            <ContactLine className="px-3 text-sm text-muted-foreground group-data-[collapsed=true]/sidebar:hidden" />
+          ) : null}
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">

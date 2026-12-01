@@ -855,8 +855,10 @@ export function nextShiftHeadingMessageKey(returning: boolean): 'danas.next.retu
 /** The line a screen with no case shows in its place. Exhaustive. */
 export function todayMessageKey(
   kind: typeof TODAY_UNAVAILABLE | typeof TODAY_UNSCHEDULED,
-): 'danas.unavailable' | 'danas.unscheduled' {
-  if (kind === TODAY_UNSCHEDULED) return 'danas.unscheduled';
+  personal = false,
+): 'danas.unavailable' | 'danas.unscheduled' | 'danas.unscheduledPersonal' {
+  // STORY 22.2 (AD-29): a personal account has no team to be on; its schedule is its own turnus.
+  if (kind === TODAY_UNSCHEDULED) return personal ? 'danas.unscheduledPersonal' : 'danas.unscheduled';
   if (kind === TODAY_UNAVAILABLE) return 'danas.unavailable';
 
   const unhandled: never = kind;

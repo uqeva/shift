@@ -785,8 +785,8 @@ development_status:
   # none blocks building. 22.5 waits on the founder's legal texts to PUBLISH only.
   # Opening production signup stays D-S5 (section H), the founder's go, after 20.9.
   epic-22: in-progress  # personal accounts; then 20.9 production
-  22-1-signing-up-makes-a-personal-account: review  # built, CI pending; feat/22-1-personal-accounts, no PR yet; migration 0086; AD-29, AD-23 amended; security pass in review 1
-  22-2-a-personal-account-sees-only-its-own-app: backlog  # after 22.1; route guard + VITE_CONTACT_EMAIL; security pass
+  22-1-signing-up-makes-a-personal-account: done  # PR #398, squash de6e0626, CI green (run 46653614885); migration 0086; AD-29, AD-23 amended; security pass in review 1
+  22-2-a-personal-account-sees-only-its-own-app: review  # built, CI pending; feat/22-2-personal-app, no PR yet; migration 0087; AD-29 amended; route guard reviewed in review 1
   22-3-upiši-svoj-turnus-the-person-sets-up-their-own-shifts: backlog  # after 22.2; /moj-turnus, no new write path
   22-4-in-a-personal-account-leave-always-wins: backlog  # after 22.1; engine rule R17, AD-19 parity
   22-5-the-public-page-offers-besplatno-za-sebe-and-the-terms-and-p: backlog  # after 22.1; O2 (epic 19 A4); publishing waits: founder's legal texts (P-8)

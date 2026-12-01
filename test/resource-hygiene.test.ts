@@ -3542,6 +3542,27 @@ const SANCTIONED_SCREEN_KEYS = [
   'signup.member.body',
   // STORY 22.1 (UX-DR86): signup is personal; the way for companies.
   'signup.business',
+  // STORY 22.2 (AD-29, UX-DR87): a personal account's own words: its two
+  // destinations, *Moj turnus*'s lede, *Postavke*'s, the empty day and month
+  // with no team, Danas's and the duty's lines with no team, the printed
+  // sheet and Sati's explanation with no team, and the email footers' reason
+  // naming no organization.
+  'danas.duty.noteAddedAlone',
+  'danas.duty.noteOwnAlone',
+  'danas.unscheduledPersonal',
+  'kalendar.day.noShift',
+  'kalendar.noSchedule',
+  'mojTurnus.lede',
+  'nav.mojTurnus',
+  'nav.postavke',
+  'obavijesti.footer.personalReason',
+  'organization.personalLede',
+  'print.ownPersonal',
+  'reminders.notice.footer.personalReason',
+  'sati.explain.personalLeaveLine',
+  'sati.explain.personalLine',
+  'shell.description.mojTurnus',
+  'shell.description.postavke',
   'signup.form.email',
   'signup.form.emailHint',
   'signup.form.password',

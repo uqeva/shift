@@ -72,6 +72,8 @@ const BUILT_SLUGS = [
   'rucni-raspored',
   // ELEVEN SINCE STORY 21.26: `/timovi-i-raspored`, the set-up in one place, arrives built.
   'timovi-i-raspored',
+  // TWELVE SINCE STORY 22.2: `/moj-turnus`, a personal account's own shifts, arrives built.
+  'moj-turnus',
 ];
 
 /** Every registered destination, however much of it is built. */
@@ -121,8 +123,10 @@ describe('the route skeleton is the one the destination table describes', () => 
     // ship with no control count, no tap-target floor, no literal sweep and no
     // key count — and nothing in this file would be red, because nothing in
     // this file would know it existed.
+    // STORY 22.2: `/organizacija` is two entries, *Organizacija* and a
+    // personal account's *Postavke*, one file.
     expect([...DESTINATION_SLUGS].sort()).toEqual(
-      DESTINATIONS.map((destination) => destination.path.slice(1)).sort(),
+      [...new Set(DESTINATIONS.map((destination) => destination.path.slice(1)))].sort(),
     );
   });
 
@@ -151,7 +155,14 @@ describe('the route skeleton is the one the destination table describes', () => 
     // STORY 7.14: a member's own *Sati* is titled *Moji sati*, an admin's is the destination's.
     const titles = path === '/sati' ? [key, 'sati.title.own'] : [key];
 
-    expect(titles, `${path} does not title itself ${key}`).toContain(headingKey(screen));
+    // STORY 22.2 (P-11): one `<h1>` titles `/organizacija` by the account's kind.
+    if (path === '/organizacija') {
+      expect(screen, `${path} does not title itself ${key}`).toContain(
+        "{personal ? t('nav.postavke') : t('nav.organizacija')}",
+      );
+    } else {
+      expect(titles, `${path} does not title itself ${key}`).toContain(headingKey(screen));
+    }
     expect(translationKeys(screen), `${path} never renders ${key}`).toContain(key);
   });
 });
@@ -389,9 +400,9 @@ describe('the chrome the layout wraps every destination in', () => {
     );
     expect(sheet).toContain('labelledGroups(more,');
     expect(chrome, 'the sidebar does not group its destinations').toContain(
-      'labelledGroups(groupDestinations(destinationsFor(role)),',
+      'labelledGroups(groupDestinations(destinationsFor(role, personal)),',
     );
-    expect(chrome, 'the phone layout is not read off the table').toContain('phoneNavigationFor(role)');
+    expect(chrome, 'the phone layout is not read off the table').toContain('phoneNavigationFor(role, personal)');
   });
 
   it('closes the sheet on a navigation and on a refused sign-out', () => {

@@ -866,6 +866,13 @@ export const UPDATE_NOTICE = join(srcRoot, 'components', 'update-notice.tsx');
 export const OFFLINE_NOTE = join(srcRoot, 'components', 'offline-note.tsx');
 
 /**
+ * Story 22.2 (UX-DR86, UX-DR87): the contact line, a `.tsx` that is not a
+ * route, drawn on `/registracija`, *Kalendar* and the chrome of a personal
+ * account. Swept on its own, so its one key counts once per call.
+ */
+export const CONTACT_LINE = join(srcRoot, 'components', 'contact-line.tsx');
+
+/**
  * The offline write note (story 8.3a): a `.tsx` that is not a route, drawn
  * beside every gated write control while offline. Swept on its own, as the
  * as-of note is, so its two strings count once.

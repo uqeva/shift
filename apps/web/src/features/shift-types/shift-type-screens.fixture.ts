@@ -25,6 +25,8 @@
  */
 export const SHIFT_TYPE_LIST_PARTS = {
   page: ['pages', 'postavke-rotacije.tsx'],
+  // Story 22.2 (AD-29): *Moj turnus*, a personal account's page over the same list, add dialog and hook.
+  personalPage: ['pages', 'moj-turnus.tsx'],
   hook: ['features', 'shift-types', 'hooks', 'use-shift-type-list.ts'],
   section: ['features', 'shift-types', 'components', 'shift-type-list-section.tsx'],
   table: ['features', 'shift-types', 'components', 'shift-type-table.tsx'],
