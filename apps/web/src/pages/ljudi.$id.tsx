@@ -17,7 +17,7 @@ import { MemberScheduleSourceCard } from '@/features/members/components/member-s
 import { MemberStatusCard } from '@/features/members/components/member-status-card';
 import { MemberTeamCard } from '@/features/members/components/member-team-card';
 import { useMemberEdit } from '@/features/members/hooks/use-member-edit';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { MemberAddShiftCard } from '@/features/planning/components/member-add-shift-card';
 import { appLayoutRoute } from '@/pages/_app';
 
@@ -122,7 +122,7 @@ export function LjudiMemberScreen() {
 export const ljudiMemberRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/ljudi/$id',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: LjudiMemberScreen,
 });

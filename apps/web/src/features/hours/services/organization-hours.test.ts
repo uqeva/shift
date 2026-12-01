@@ -32,6 +32,7 @@ import {
   hoursSortArrowOf,
   hoursSortDirectionArrowOf,
   hoursSortChangeOf,
+  hoursPageIsOwn,
   hoursSurfaceOf,
   nextHoursSort,
   hoursFooterOf,
@@ -783,6 +784,17 @@ describe('the surface', () => {
     expect(surface.navShown).toBe(true);
     expect(surface.refusal).toBeNull();
     expect(surface.loading).toBe(false);
+  });
+
+  it("a personal account's admin sees their own figures, as a member does (story 22.2, AD-29)", () => {
+    const state = { snapshot: { ...pilot, personal: true }, refusal: null, loading: false };
+
+    expect(hoursSurfaceOf(state, READY, { mjesec: MONTH }, TODAY)).toEqual({
+      ...myHoursSurfaceOf(state, READY, { mjesec: MONTH }, TODAY),
+      organization: null,
+    });
+    expect(hoursPageIsOwn(state.snapshot)).toBe(true);
+    expect(hoursPageIsOwn(pilot)).toBe(false);
   });
 
   it('a member-role viewer sees exactly the 4.1b screen, whatever the search holds', async () => {

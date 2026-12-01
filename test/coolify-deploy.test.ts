@@ -1053,6 +1053,26 @@ describe('the pipeline deploys through Coolify (story 20.6)', () => {
     );
   });
 
+  it('builds with the contact address from the checked variable only, required for production (story 22.2, P-7)', () => {
+    const action = read('.github/actions/deploy/action.yml');
+    for (const job of ['deploy-staging', 'deploy-production']) {
+      const steps = pipeline.jobs[job]?.steps ?? [];
+      const check = steps.find((candidate) => candidate.name === 'Check configuration');
+      const deploy = steps.find((candidate) => candidate.name === 'Deploy') as
+        | { with?: Record<string, string> }
+        | undefined;
+      expect(check?.env?.['VITE_CONTACT_EMAIL'], job).toBe('${{ vars.VITE_CONTACT_EMAIL }}');
+      expect(deploy?.with?.['contact-email'], job).toBe(check?.env?.['VITE_CONTACT_EMAIL']);
+    }
+    // One reader: the build step's env, from the input.
+    expect(action.match(/VITE_CONTACT_EMAIL: /g)).toHaveLength(1);
+    expect(action).toContain('VITE_CONTACT_EMAIL: ${{ inputs.contact-email }}');
+    // The rule is require-config's own table, not a requirement word, so the
+    // two jobs' requirement lists stay equal.
+    expect(read('scripts/ci/require-config.mjs')).toMatch(/production: \{ VITE_CONTACT_EMAIL: contactEmailProblem \}/);
+    expect(read('DEPLOY.md')).toContain('`VITE_CONTACT_EMAIL`');
+  });
+
   it('reads no hosted-platform credential and no runtime secret from GitHub (AD-17 as amended)', () => {
     for (const forbidden of [
       'supabase link',

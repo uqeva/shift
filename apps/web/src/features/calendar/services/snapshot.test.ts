@@ -242,7 +242,7 @@ describe('the read', () => {
     // The organization's own columns: its id, zone, name (story 4.3: the hours
     // export's file name), whether it uses ranks and, since story 11.2, its
     // Minimum Members.
-    expect(CALENDAR_COLUMNS.startsWith('id,timezone,name,uses_fire_ranks,minimum_members,teams(')).toBe(true);
+    expect(CALENDAR_COLUMNS.startsWith('id,timezone,name,uses_fire_ranks,minimum_members,personal,teams(')).toBe(true);
     expect(CALENDAR_COLUMNS).not.toMatch(/auth_user_id|email/);
     expect(CALENDAR_COLUMNS).not.toContain('created_by');
     const assignments = /rotation_assignments\(([^)]*)\)/.exec(CALENDAR_COLUMNS)?.[1] ?? '';

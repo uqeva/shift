@@ -3,7 +3,7 @@ import { createRoute } from '@tanstack/react-router';
 import { ConflictResolutionBody } from '@/features/conflicts/components/conflict-resolution-body';
 import { useConflictResolution } from '@/features/conflicts/hooks/use-conflict-resolution';
 import { teamIdOfParam } from '@/features/conflicts/services/conflicts-queue';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 
 /**
@@ -53,7 +53,7 @@ export function ZaOdlukuCollisionScreen() {
 export const zaOdlukuCollisionRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/za-odluku/$memberId/$date/$teamId',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: ZaOdlukuCollisionScreen,
 });

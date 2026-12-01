@@ -1,3 +1,4 @@
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import type { ReactNode } from 'react';
 
 import { calendarFilterWordsOf } from '@/features/calendar/components/calendar-filters';
@@ -50,7 +51,10 @@ export function calendarPrintHeaderTextOf({
  * sheet on a noticeboard has no "my" — and the viewer's team, as the screen's
  * own sentence names it.
  */
-export function ownScheduleWordsOf(name: string, ownTeamName: string | null): string {
+export function ownScheduleWordsOf(name: string, ownTeamName: string | null, personal = false): string {
+  // STORY 22.2 (AD-29): a personal account's sheet names the person alone, no team and no `bez tima`.
+  if (personal) return t('print.ownPersonal', { name });
+
   return ownTeamName === null ? t('print.ownNoTeam', { name }) : t('print.own', { name, team: ownTeamName });
 }
 
@@ -88,7 +92,7 @@ export function calendarPrintHeaderOf({
     year: month.year,
     filter:
       mode === MODE_MOJ && viewer !== undefined
-        ? ownScheduleWordsOf(viewer.name, month.ownTeamName)
+        ? ownScheduleWordsOf(viewer.name, month.ownTeamName, isPersonalAccount(snapshot))
         : calendarFilterWordsOf(month),
     printedAt,
   });

@@ -9,7 +9,7 @@ import { Star } from '@/components/ui/icon';
 import { Notice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/ui/page-header';
 import { calendarMessageKey } from '@/features/calendar/services/snapshot';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { ManualCopyDialog } from '@/features/planning/components/manual-copy-dialog';
 import { ManualFilters } from '@/features/planning/components/manual-filters';
 import { ManualFillDialog } from '@/features/planning/components/manual-fill-dialog';
@@ -199,7 +199,7 @@ export const rucniRasporedRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/rucni-raspored',
   validateSearch: (search: Record<string, unknown>): ManualSearch => manualSearchOf(search),
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: RucniRasporedScreen,
 });

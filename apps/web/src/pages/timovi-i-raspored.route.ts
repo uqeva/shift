@@ -1,6 +1,6 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 
 /**
@@ -26,7 +26,7 @@ export const TimoviIRasporedLazy = lazyRouteComponent(
 export const timoviIRasporedRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/timovi-i-raspored',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: TimoviIRasporedLazy,
 });

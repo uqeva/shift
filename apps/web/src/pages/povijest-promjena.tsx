@@ -9,7 +9,7 @@ import {
   historySearchOf,
   type HistorySearch,
 } from '@/features/history/services/history-search';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { t } from '@/lib/i18n';
 import { appLayoutRoute } from '@/pages/_app';
 
@@ -71,7 +71,7 @@ export const povijestPromjenaRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/povijest-promjena',
   validateSearch: (search: Record<string, unknown>): HistorySearch => historySearchOf(search),
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: PovijestPromjenaScreen,
 });

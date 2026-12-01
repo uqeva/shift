@@ -167,4 +167,24 @@ export abstract class BasePage {
   text(message: string | RegExp, options: { readonly exact?: boolean } = { exact: true }): Locator {
     return this.page.getByText(message, options);
   }
+
+  /** Story 22.2 (UX-DR87): the contact line's link in the chrome (the sidebar's foot). */
+  get chromeContactLink(): Locator {
+    return this.page.getByRole('complementary').getByRole('link', { name: hr.signup.business });
+  }
+
+  /** Story 22.2: the contact line's link on the page itself (*Kalendar*, `/registracija`). */
+  get mainContactLink(): Locator {
+    return this.main.getByRole('link', { name: hr.signup.business });
+  }
+
+  /** A button anywhere on the screen, by its whole name. */
+  buttonNamed(name: string): Locator {
+    return this.page.getByRole('button', { name, exact: true });
+  }
+
+  /** A link anywhere on the screen, by its whole name. */
+  linkNamed(name: string): Locator {
+    return this.page.getByRole('link', { name, exact: true });
+  }
 }

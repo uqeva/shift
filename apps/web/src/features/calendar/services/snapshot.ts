@@ -178,7 +178,7 @@ export const CALENDAR_KEY = ['calendar'] as const;
  * row of another tenant.
  */
 export const CALENDAR_COLUMNS =
-  `${ORGANIZATION_ZONE_COLUMNS},name,uses_fire_ranks,minimum_members,` +
+  `${ORGANIZATION_ZONE_COLUMNS},name,uses_fire_ranks,minimum_members,personal,` +
   `teams(${TEAMS_COLUMNS}),` +
   `${SHIFT_TYPES_EMBED},` +
   `hour_bands(${HOUR_BANDS_COLUMNS}),` +
@@ -394,6 +394,12 @@ export interface CalendarSnapshot {
    * staffing report (`@/features/staffing/services/short-staffed`) reads it.
    */
   readonly minimumMembers: number | null;
+  /**
+   * STORY 22.2 (AD-29): the organization is a personal account (0086), read
+   * on the same row. Optional and lenient: a row or a cache without it is an
+   * organization's. Decided only through `isPersonalAccount`.
+   */
+  readonly personal?: boolean;
   /**
    * Every team, archived ones included; the month shows the active ones. Each
    * says whether it is off on holidays (story 21.16).
@@ -866,6 +872,8 @@ export async function readCalendar(
       timeZone,
       usesFireRanks,
       minimumMembers,
+      // Only a personal account carries the key: an organization's snapshot is byte-identical (Q32).
+      ...(organization['personal'] === true ? { personal: true } : {}),
       teams,
       holidays,
       types,

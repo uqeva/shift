@@ -327,6 +327,8 @@ export function useLeaveOverview(search: GodisnjiSearch, navigate: GodisnjiNavig
     // The overview's own unavailable state, or the page's fallback (`GODISNJI_UNAVAILABLE`).
     retryable: clock.online && (admin ? overview.kind === OVERVIEW_UNAVAILABLE : view === GODISNJI_UNAVAILABLE),
     retry,
+    // STORY 22.2 (AD-29): whose leave a personal account records: the viewer's own.
+    viewerMemberId: calendarState.snapshot === null ? null : calendarState.snapshot.viewer.memberId,
   };
 }
 

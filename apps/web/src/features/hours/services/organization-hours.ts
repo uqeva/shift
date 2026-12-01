@@ -1,3 +1,4 @@
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import {
   activeOn,
   datesOfMonth,
@@ -700,7 +701,7 @@ export function organizationHoursOf(
  * snapshot names a member-role viewer. `false` until the snapshot is read.
  */
 export function hoursPageIsOwn(snapshot: CalendarSnapshot | null): boolean {
-  return snapshot !== null && snapshot.viewer.role !== 'admin';
+  return snapshot !== null && (snapshot.viewer.role !== 'admin' || isPersonalAccount(snapshot));
 }
 
 /**
@@ -728,7 +729,8 @@ export function hoursSurfaceOf(
 ): HoursSurface {
   const reads = hoursReadsOf(state, conflicts, today);
 
-  if (!reads.ready || reads.snapshot.viewer.role !== 'admin') {
+  // STORY 22.2 (AD-29): a personal account's admin reads their own hours, as a member does.
+  if (!reads.ready || reads.snapshot.viewer.role !== 'admin' || isPersonalAccount(reads.snapshot)) {
     return { ...myHoursSurfaceOf(state, conflicts, search, today), organization: null };
   }
 

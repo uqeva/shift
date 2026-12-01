@@ -425,6 +425,12 @@ export interface ClaimedNotification {
    * again ({@link PUSH_DEVICES_RPC}, retro 10 A2).
    */
   readonly subscriptions?: unknown;
+  /**
+   * Story 22.2 (0087, AD-29): the organization is a personal account, whose
+   * emails name no organization. Optional: a claim before 0087 returns none,
+   * read as an organization's.
+   */
+  readonly personal?: boolean | null;
 }
 
 export type SettleResult = 'sent' | 'transient' | 'released' | 'permanent';

@@ -51,6 +51,38 @@ export async function connect(url: string = DATABASE_URL): Promise<pg.Client> {
 }
 
 /**
+ * A signed-up account, its personal account (if it founded one) and their
+ * rows, as the owner: the cleanup of every case that signs up (stories 19.3,
+ * 22.1, 22.2), whose personal account is its own fixture. BEST-EFFORT, in
+ * foreign-key order (review of 19.3): the organization cascades its members
+ * and scoped rows (0002's zero-admins constraint trigger lets a member go with
+ * its organization), the attempts have no foreign key, the account goes last.
+ * A failing step is logged and never masks the test's own failure.
+ */
+export async function removeSignupAccount(address: string): Promise<void> {
+  let client;
+  try {
+    client = await connect();
+  } catch (cause) {
+    console.error('signup cleanup: no connection', cause);
+    return;
+  }
+  const account = 'select id from auth.users where lower(email) = lower($1)';
+  for (const [sql, label] of [
+    [`delete from public.organizations where founded_by in (${account})`, 'organization'],
+    [`delete from private.organization_attempts where auth_user_id in (${account})`, 'attempts'],
+    ['delete from auth.users where lower(email) = lower($1)', 'account'],
+  ] as const) {
+    try {
+      await client.query(sql, [address]);
+    } catch (cause) {
+      console.error(`signup cleanup (${label})`, cause);
+    }
+  }
+  await client.end().catch(() => undefined);
+}
+
+/**
  * STORY 21.8 (0083): a swap approval's decision names the TAKER's Personal
  * Assignment on each personal side, by a key that does not cascade. Before
  * any assignment `assignments` selects (a subquery over `params`) is deleted,

@@ -1,3 +1,4 @@
+import { ContactLine } from '@/components/contact-line';
 import { createRoute, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
@@ -149,7 +150,7 @@ export function KalendarScreen() {
       ...(options?.keepScroll === true ? { resetScroll: false } : {}),
     });
   });
-  const { snapshot, loading, refusal, month, mode } = screen;
+  const { snapshot, loading, refusal, month, mode, personal } = screen;
   // Story 15.7b: the one month control's slot — the compact toolbar's lead from 640 px (story 21.23), the sticky head below.
   const isPhone = usePhone();
   const monthNav =
@@ -158,8 +159,9 @@ export function KalendarScreen() {
   const filterSummary =
     month === null || mode !== MODE_SVE ? null : calendarFilterSummaryOf(month);
   // *Moj raspored*'s one sentence in the filters' place (deferred-work E822).
+  // A personal account has no team and no *Svi timovi*: no sentence (story 22.2).
   const ownNote =
-    month === null || mode !== MODE_MOJ
+    month === null || mode !== MODE_MOJ || personal
       ? null
       : month.ownTeamName === null
         ? t('kalendar.ownNoteNoTeam')
@@ -170,7 +172,8 @@ export function KalendarScreen() {
   // STORY 21.23: the toolbar's `Prikaz ▾` (the two modes) once the mode is
   // known and the month not refused, and `Izvoz ▾` with *Ispiši* once a month
   // is drawn.
-  const viewMode = refusal === null ? mode : null;
+  // A personal account has no mode to choose (story 22.2).
+  const viewMode = refusal === null && !personal ? mode : null;
   const printable = printHeader !== null;
   // STORY 12.2: the polite line a landed swap proposal returns with.
   const { proposed: swapProposed, lineField: swapLine } = useSwapProposed();
@@ -212,9 +215,11 @@ export function KalendarScreen() {
         }}
       />
       <OfflineNote offline={screen.offline} />
+      {/* STORY 22.2 (UX-DR87, P-7): where *Svi timovi* would be, the contact line. */}
+      {personal ? <ContactLine className="text-sm text-muted-foreground print:hidden" /> : null}
       <SwapProposedLine proposed={swapProposed} lineField={swapLine} />
       {/* STORY 19.4 (UX-DR70): an admin's way back to setup while no team exists. */}
-      <CalendarSetupResume admin={showsAdminToday(snapshot?.viewer.role ?? null)} />
+      <CalendarSetupResume admin={!personal && showsAdminToday(snapshot?.viewer.role ?? null)} />
       {refusal === null ? null : (
         <div className="grid min-w-0 gap-2">
           <Notice role="alert">{t(calendarMessageKey(refusal))}</Notice>

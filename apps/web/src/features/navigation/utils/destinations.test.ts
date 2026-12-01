@@ -90,11 +90,13 @@ function stringsOf(value: unknown): string[] {
 }
 
 describe('the table is read at all, so every count below means something', () => {
-  it('holds eleven destinations and no more (story 21.26: Timovi i raspored)', () => {
+  it('holds thirteen entries and no more: eleven for an organization, six for a personal account (story 22.2)', () => {
     // Vacuous-pass guard, and the story's own total. A table that failed to
     // load, or one narrowed to nothing, would satisfy "no entry carries a
     // label" and "Sati appears once" while proving neither.
-    expect(DESTINATIONS).toHaveLength(11);
+    expect(DESTINATIONS).toHaveLength(13);
+    expect(DESTINATIONS.filter((destination) => destination.audiences.includes('organization'))).toHaveLength(11);
+    expect(DESTINATIONS.filter((destination) => destination.audiences.includes('personal'))).toHaveLength(6);
   });
 
   it('gives every destination a distinct label, not merely a distinct key', () => {
@@ -108,15 +110,22 @@ describe('the table is read at all, so every count below means something', () =>
     expect(new Set(labels).size).toBe(labels.length);
   });
 
-  it('gives every destination a distinct path and a distinct key', () => {
+  it('gives every destination a distinct key, and a distinct path within each kind of account', () => {
     // Two entries sharing a path is one destination the router can never
     // reach; two sharing a key is one label rendered twice with no way to tell
-    // which screen a person is on.
-    const paths = DESTINATIONS.map((destination) => destination.path);
+    // which screen a person is on. STORY 22.2: `/organizacija` is
+    // *Organizacija* for an organization and *Postavke* for a personal
+    // account, two entries no one account ever sees together.
     const keys = DESTINATIONS.map((destination) => destination.key);
 
-    expect(new Set(paths).size).toBe(paths.length);
     expect(new Set(keys).size).toBe(keys.length);
+    for (const audience of ['organization', 'personal'] as const) {
+      const paths = DESTINATIONS.filter((destination) => destination.audiences.includes(audience)).map(
+        (destination) => destination.path,
+      );
+
+      expect(new Set(paths).size, audience).toBe(paths.length);
+    }
   });
 });
 
@@ -155,6 +164,38 @@ describe('each role reaches exactly the destinations its rule names', () => {
       'nav.postavkeRotacije',
       'nav.organizacija',
     ]);
+  });
+
+  it('gives a personal account its six, in binding order, by data (story 22.2, AD-29)', () => {
+    expect(destinationsFor('admin', true).map((destination) => destination.key)).toEqual([
+      'nav.danas',
+      'nav.kalendar',
+      'nav.sati',
+      'nav.godisnji',
+      'nav.mojTurnus',
+      'nav.postavke',
+    ]);
+    expect(destinationsFor('admin', true).map((destination) => destination.path)).toEqual([
+      '/danas',
+      '/kalendar',
+      '/sati',
+      '/godisnji',
+      '/moj-turnus',
+      '/organizacija',
+    ]);
+    // An organization's lists are exactly what they were: the default is an organization's.
+    expect(destinationsFor('admin', false)).toEqual(destinationsFor('admin'));
+    expect(destinationsFor('member_role', false)).toEqual(destinationsFor('member_role'));
+    expect(keysFor('admin')).not.toContain('nav.mojTurnus');
+    expect(keysFor('admin')).not.toContain('nav.postavke');
+  });
+
+  it('gives a personal account its own four tabs, and Moj turnus and Postavke in Više (story 22.2)', () => {
+    const { tabs, more } = phoneNavigationFor('admin', true);
+
+    expect(tabs.map((destination) => destination.path)).toEqual(['/danas', '/kalendar', '/sati', '/godisnji']);
+    expect(more.overview).toEqual([]);
+    expect(more.settings.map((destination) => destination.key)).toEqual(['nav.mojTurnus', 'nav.postavke']);
   });
 
   it('gives the member role no configuration surface at all', () => {
@@ -240,7 +281,7 @@ describe('the table stores keys, never labels', () => {
     // The complement, and the stronger claim: the assertion above only refuses
     // strings that are ALREADY in `hr.json`, so a label authored nowhere else
     // would pass it. This allows four shapes and nothing more.
-    const names: readonly string[] = ['member_role', 'admin', 'overview', 'settings'];
+    const names: readonly string[] = ['member_role', 'admin', 'overview', 'settings', 'organization', 'personal'];
 
     for (const destination of DESTINATIONS) {
       for (const value of stringsOf(destination)) {
@@ -293,8 +334,8 @@ describe('the readers read what they claim to read', () => {
     // and a string nested under an object property. `{ meta: { label: 'Danas' } }`
     // is the exact entry the sweeps exist to refuse.
     expect(
-      stringsOf({ key: 'nav.danas', path: '/danas', roles: ['admin'], group: 'overview' } as Destination).sort(),
-    ).toEqual(['/danas', 'admin', 'nav.danas', 'overview']);
+      stringsOf({ key: 'nav.danas', path: '/danas', roles: ['admin'], group: 'overview', audiences: ['personal'] } as Destination).sort(),
+    ).toEqual(['/danas', 'admin', 'nav.danas', 'overview', 'personal']);
     expect(stringsOf({ meta: { label: 'Danas' } })).toEqual(['Danas']);
     expect(stringsOf({ a: [{ b: ['deep'] }] })).toEqual(['deep']);
     expect(stringsOf({ n: 1, missing: null })).toEqual([]);

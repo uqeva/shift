@@ -18,6 +18,7 @@ import {
   STATE_UNSET,
   allReadOf,
   cardAwaitsOf,
+  cardReadsWantedOf,
   factsOf,
   leftMessageKey,
   onboardingReadsOf,
@@ -288,6 +289,12 @@ describe('who reads, and what step 7 promises (D5, review 1)', () => {
     expect(progressReadsEnabledOf(true, { ...SIGNUP_ADMIN, foundedBySignup: null, dismissed: null })).toBe(false);
     expect(progressReadsEnabledOf(false, { admin: true, foundedBySignup: false, dismissed: true })).toBe(true);
     expect(progressReadsEnabledOf(false, { admin: false, foundedBySignup: true, dismissed: false })).toBe(false);
+  });
+
+  it('withholds the card and its reads from a personal account (story 22.2, AD-29)', () => {
+    expect(cardReadsWantedOf({ ...SIGNUP_ADMIN, personal: true })).toBe(false);
+    expect(cardReadsWantedOf({ ...SIGNUP_ADMIN, personal: false })).toBe(true);
+    expect(progressReadsEnabledOf(true, { ...SIGNUP_ADMIN, personal: true })).toBe(false);
   });
 
   it('promises the Danas card only where it will be', () => {

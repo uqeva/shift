@@ -1,3 +1,4 @@
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
@@ -244,6 +245,8 @@ export function useToday() {
     // follow, so the admin body is mounted exactly when its reads are decided
     // over. A role picks a body; it draws no figure.
     role: snapshotRole,
+    // STORY 22.2 (AD-29): a personal account's *Danas* is the person's own, whatever the role.
+    personal: isPersonalAccount(calendarRead.data),
     loading: today.kind === TODAY_LOADING,
     // STORY 8.2: the as-of note's time and zone while the whole snapshot is drawn offline.
     // None above an unavailable today, as *Kalendar* shows none beside a refusal.

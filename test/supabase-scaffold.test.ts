@@ -6590,6 +6590,8 @@ describe('the reminder job (0070, story 17.2)', () => {
       '0070_shift_reminders.sql',
       '0072_reminder_delivery.sql',
       '0073_housekeeping_and_suspension.sql',
+      // Story 22.2: 0073's claim word for word, returning `personal` last (its own pin below).
+      '0087_personal_notifications.sql',
     ]);
     expect(claims).toContain('0046_notification_recipient_rules.sql');
     expect(migrationNames().filter((file) => file > '0070_shift_reminders.sql').filter((file) =>
@@ -6597,7 +6599,10 @@ describe('the reminder job (0070, story 17.2)', () => {
     )).toEqual(['0073_housekeeping_and_suspension.sql']);
     expect(migrationNames().filter((file) => file > '0072_reminder_delivery.sql').filter((file) =>
       /function public\.claim_notifications\(/.test(read(file)),
-    ), 'a later migration redefines the claim without this pin moving').toEqual(['0073_housekeeping_and_suspension.sql']);
+    ), 'a later migration redefines the claim without this pin moving').toEqual([
+      '0073_housekeeping_and_suspension.sql',
+      '0087_personal_notifications.sql',
+    ]);
   });
 
   it("keeps 0044's filter and drops a reminder email while 0069's predicate is false", () => {
@@ -8339,5 +8344,49 @@ describe('signing up makes a personal account (0086, story 22.1)', () => {
       /personal\s*=\s*true/.test(stripLineComments(readFileSync(join(operatorRoot, name), 'utf8'))),
     );
     expect(writers).toEqual([]);
+  });
+});
+
+describe("a personal account's emails name no organization (0087, story 22.2)", () => {
+  const MIGRATION = '0087_personal_notifications.sql';
+  const sql = (): string => stripLineComments(readFileSync(join(supabaseRoot, 'migrations', MIGRATION), 'utf8'));
+  /** The claim's `create … function` through its closing `$$;`. */
+  const claimOf = (text: string): string =>
+    /create (?:or replace )?function public\.claim_notifications\([\s\S]*?\$\$;/.exec(text)?.[0] ?? '';
+  const words = (body: string): string => body.replace(/\s+/g, ' ').trim();
+
+  it("is 0073's claim word for word, with `personal` returned last and nothing else changed", () => {
+    const ours = claimOf(sql());
+    const theirs = claimOf(stripLineComments(readFileSync(join(supabaseRoot, 'migrations', '0073_housekeeping_and_suspension.sql'), 'utf8')));
+
+    expect(theirs, "0073's claim is not found").not.toBe('');
+    expect(ours, "0087's claim is not found").not.toBe('');
+    expect(words(ours)).toBe(
+      words(
+        theirs
+          .replace('create or replace function', 'create function')
+          .replace('subscriptions jsonb\n)', 'subscriptions jsonb,\n  personal boolean\n)')
+          .replace(/(\) end)(\s+from claimed)/, '$1, organization.personal$2'),
+      ),
+    );
+    expect(ours).toMatch(/returns table \([\s\S]*organization_name text,\s+subscriptions jsonb,\s+personal boolean\s+\)/);
+  });
+
+  it('drops the claim first (a returned column set cannot change in place) and restates 0073\'s grants', () => {
+    const text = sql();
+
+    expect(text.indexOf('drop function public.claim_notifications(integer);')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('drop function public.claim_notifications(integer);')).toBeLessThan(text.indexOf('create function public.claim_notifications('));
+    for (const grant of [
+      'revoke execute on function public.claim_notifications(integer) from public;',
+      'revoke execute on function public.claim_notifications(integer) from anon;',
+      'revoke execute on function public.claim_notifications(integer) from authenticated;',
+      'grant execute on function public.claim_notifications(integer) to service_role;',
+    ]) {
+      expect(text, grant).toContain(grant);
+    }
+    // Nothing but the claim: no other function, table, grant or policy.
+    expect(text.match(/create (?:or replace )?function/g)).toHaveLength(1);
+    expect(text).not.toMatch(/\b(?:alter|create) (?:table|policy|trigger)\b/i);
   });
 });

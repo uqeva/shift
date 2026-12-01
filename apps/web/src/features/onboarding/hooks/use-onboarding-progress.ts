@@ -1,3 +1,4 @@
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import { useQuery } from '@tanstack/react-query';
 
 import { HOUR_BANDS_TABLE, hourBandsQueryOptions } from '@/features/hour-bands/services/list';
@@ -75,6 +76,7 @@ export function useOnboardingProgress({ admin, forCard }: OnboardingProgressOpti
     admin,
     foundedBySignup: organization?.foundedBySignup ?? null,
     dismissed: organization?.onboardingDismissed ?? null,
+    personal: isPersonalAccount(organization),
   };
   const enabled = progressReadsEnabledOf(forCard, conditions);
 

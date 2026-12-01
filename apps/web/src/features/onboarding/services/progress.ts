@@ -296,11 +296,17 @@ export interface CardConditions {
   readonly foundedBySignup: boolean | null;
   /** `onboarding_dismissed`; `null` while the organization is not read. */
   readonly dismissed: boolean | null;
+  /**
+   * STORY 22.2 (AD-29): the organization is a personal account. Steps 2–7 are
+   * never a personal account's (its route guard sends them to *Danas*), so the
+   * card and its reads are withheld; story 22.3 gives it its own card.
+   */
+  readonly personal?: boolean;
 }
 
 /** Whether the card's own reads are worth making at all (D5): founded by signup, not dismissed, an admin. */
 export function cardReadsWantedOf(conditions: CardConditions): boolean {
-  return conditions.admin && conditions.foundedBySignup === true && conditions.dismissed === false;
+  return conditions.admin && conditions.personal !== true && conditions.foundedBySignup === true && conditions.dismissed === false;
 }
 
 /**

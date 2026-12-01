@@ -89,8 +89,10 @@
       "legRunning": "U tijeku",
       "legUpcoming": "Slijedi",
       "noteOwn": "tvoja smjena · {team}",
+      "noteOwnAlone": "tvoja smjena",
       "noteReplacing": "zamjena za {name} ({team})",
-      "noteAdded": "dodatna smjena · {team}"
+      "noteAdded": "dodatna smjena · {team}",
+      "noteAddedAlone": "dodatna smjena"
     },
     "next": {
       "title": "Sljedeća smjena",
@@ -110,6 +112,7 @@
       "leaveHint": "preostalo · iskorišteno {used} od {allowance}"
     },
     "unscheduled": "Još nisi ni u jednom timu, pa za tebe ne postoji raspored.",
+    "unscheduledPersonal": "Još nemaš upisan turnus ni smjene, pa za tebe ne postoji raspored.",
     "unavailable": "Danas trenutačno nije moguće učitati. Pokušaj ponovno.",
     "retry": "Pokušaj ponovno",
     "admin": {
@@ -584,11 +587,13 @@
     "noTeams": "Nijedan tim nije u upotrebi, pa kalendar nema što prikazati.",
     "noTeamsWhy": "Raspored nastaje iz timova, tipova smjena i rotacije.",
     "noTeam": "Nisi član nijednog tima.",
+    "noSchedule": "Još nemaš upisanih smjena ni turnusa.",
     "ownNote": "Tvoj raspored · {team}. Filtri vrijede za „Svi timovi”.",
     "ownNoteNoTeam": "Tvoj raspored · bez tima. Filtri vrijede za „Svi timovi”.",
     "inactive": "Ovaj mjesec tvoj status je neaktivan.",
     "day": {
       "noTeam": "Bez tima",
+      "noShift": "Nema smjene",
       "inactive": "Neaktivno"
     },
     "mode": {
@@ -1206,6 +1211,8 @@
       "memberMonth": "{name} · {month}",
       "line": "{team} · {shiftType} · {source}",
       "leaveLine": "{team} · {shiftType}",
+      "personalLine": "{shiftType} · {source}",
+      "personalLeaveLine": "{shiftType}",
       "conflict": "čeka odluku",
       "plus": "+",
       "equals": "=",
@@ -1614,7 +1621,9 @@
     "povijestPromjena": "Povijest promjena",
     "timoviIRaspored": "Timovi i raspored",
     "postavkeRotacije": "Postavke rotacije",
-    "organizacija": "Organizacija"
+    "mojTurnus": "Moj turnus",
+    "organizacija": "Organizacija",
+    "postavke": "Postavke"
   },
   "notFound": {
     "heading": "Stranica ne postoji",
@@ -1627,6 +1636,7 @@
   },
   "organization": {
     "lede": "Osnovni podaci o organizaciji i kako se prikazuje u aplikaciji.",
+    "personalLede": "Tvoje vrijeme, godina godišnjeg i prijenos dana, satni pojasevi, vrste odsutnosti i blagdani.",
     "loading": "Učitavanje postavki organizacije…",
     "profileHeading": "Profil",
     "timeHeading": "Vrijeme i godina",
@@ -2267,7 +2277,9 @@
       "povijestPromjena": "Tko je što promijenio i kada",
       "timoviIRaspored": "Timovi, ljudi, rotacija i tipovi smjena na jednom mjestu",
       "postavkeRotacije": "Tipovi smjena, uzorak, pomaci",
-      "organizacija": "Naziv, godina godišnjeg, satni pojasevi"
+      "mojTurnus": "Tvoje vrste rada i radno vrijeme",
+      "organizacija": "Naziv, godina godišnjeg, satni pojasevi",
+      "postavke": "Vrijeme, godina godišnjeg, satni pojasevi, blagdani i ostalo"
     },
     "place": {
       "postavkeRotacije": "Rotacija",
@@ -2737,6 +2749,7 @@
     },
     "footer": {
       "reason": "Ovu poruku primaš jer su ti u organizaciji {organizationName} uključene obavijesti e-poštom.",
+      "personalReason": "Ovu poruku primaš jer su ti u Smjenku uključene obavijesti e-poštom.",
       "settings": "Obavijesti e-poštom isključuješ u aplikaciji, pod Obavijesti"
     },
     "email": {
@@ -2824,6 +2837,7 @@
     "title": "Raspored · {month} {year}",
     "own": "Moj raspored: {name} · {team}",
     "ownNoTeam": "Moj raspored: {name} · bez tima",
+    "ownPersonal": "Moj raspored: {name}",
     "printedAt": "Ispisano: {date} u {time}"
   },
   "feed": {
@@ -3115,6 +3129,7 @@
       },
       "footer": {
         "reason": "Ovaj podsjetnik primaš jer su ti u organizaciji {organizationName} uključeni podsjetnici e-poštom.",
+        "personalReason": "Ovaj podsjetnik primaš jer su ti u Smjenku uključeni podsjetnici e-poštom.",
         "settings": "Podsjetnike e-poštom isključuješ u aplikaciji, pod Obavijesti → Podsjetnici"
       }
     }
@@ -3578,5 +3593,8 @@
         "action": "Uredi rotaciju"
       }
     }
+  },
+  "mojTurnus": {
+    "lede": "Tvoje vrste rada: radne imaju početak i završetak, neradne nemaju vremena."
   }
 }

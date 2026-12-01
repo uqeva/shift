@@ -13,6 +13,7 @@ import { ljudiNoviRoute } from '@/pages/ljudi.novi';
 import { ljudiSmjenaRoute } from '@/pages/ljudi.smjene.$id';
 import { ljudiSmjeneRoute } from '@/pages/ljudi.smjene';
 import { ljudiRoute } from '@/pages/ljudi';
+import { mojTurnusRoute } from '@/pages/moj-turnus';
 import { obavijestiRoute } from '@/pages/obavijesti';
 import { organizacijaRoute } from '@/pages/organizacija';
 import { organizacijaSatniPojasRoute } from '@/pages/organizacija.satni-pojasi.$id';
@@ -39,6 +40,7 @@ import { zaOdlukuCollisionRoute } from '@/pages/za-odluku.$memberId.$date.$teamI
 import { zaOdlukuRequestRoute } from '@/pages/za-odluku.zahtjev.$requestId';
 import { zaOdlukuSwapRoute } from '@/pages/za-odluku.zamjena.$requestId';
 import { zaOdlukuRoute } from '@/pages/za-odluku';
+import { routeAccountMode } from '@/features/navigation/services/account-mode';
 import { routeMemberRole } from '@/features/navigation/services/role';
 import { knownPathOf } from '@/features/auth/services/return-target';
 import { localSessionEnd } from '@/features/auth/services/sign-out';
@@ -123,6 +125,8 @@ const appDestinations = appLayoutRoute.addChildren([
   // absent from the destinations (the `Postavke rotacije` tab lights for it),
   // with its own role guard, as `/postavke-rotacije` now carries too.
   postavkeRotacijeTipSmjeneRoute,
+  // STORY 22.2 (AD-29): *Moj turnus*, a personal account's own shifts; 22.3 adds its turnus.
+  mojTurnusRoute,
   organizacijaRoute,
   // STORY 2.1b's two, on 1.7a's terms: nested under the layout, absent from
   // the destinations (the `Organizacija` tab lights for them), each with its
@@ -247,6 +251,8 @@ export const router = createRouter({
     currentSession,
     sessionForReads: currentSessionForReads,
     currentMemberRole: routeMemberRole,
+    // STORY 22.2 (AD-29): the account's kind, for `withholdFromPersonal`.
+    currentAccountMode: routeAccountMode,
     isKnownPath,
     endLocalSession,
   },

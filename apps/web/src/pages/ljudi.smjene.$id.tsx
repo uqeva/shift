@@ -8,7 +8,7 @@ import { useTeamEdit } from '@/features/teams/hooks/use-team-edit';
 import { teamHeadingMessageKey, teamsMessageKey, teamsRetryMessageKey } from '@/features/teams/services/list';
 import { teamSavedMessageKey, teamWriteMessageKey } from '@/features/teams/services/write';
 import { t } from '@/lib/i18n';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 import { LjudiSmjeneScreen } from '@/pages/ljudi.smjene';
 import { keepFocusOnAlert } from '@/utils/retry-focus';
@@ -112,7 +112,7 @@ function TeamScreen({ id }: { readonly id: string }) {
 export const ljudiSmjenaRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/ljudi/smjene/$id',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: LjudiSmjenaScreen,
 });

@@ -1,3 +1,5 @@
+import { usePersonalAccount } from '@/features/organization/hooks/use-personal-account';
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import type { CollisionResolution } from '@shift/domain';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
@@ -23,6 +25,7 @@ import {
 import { gridCellLabelsOf } from '@/features/calendar/utils/modifiers';
 import {
   calendarModeOf,
+  MODE_MOJ,
   calendarMonthOutcomeOf,
   calendarOpenDayOf,
   calendarSearchTo,
@@ -318,10 +321,18 @@ export function useCalendarScreen(
     get: () => cachedRoleOf(client.getQueryData(MEMBER_ROLE_KEY)),
   }));
   const cachedRole = useSyncExternalStore(roleStore.subscribe, roleStore.get, noRoleOnServer);
+  // STORY 22.2 (AD-29): a personal account has *Moj raspored* only, whatever `prikaz` says.
+  // Before the calendar lands, the organization snapshot's answer (the chrome
+  // reads it), so a personal account never draws *Sve smjene*'s skeleton.
+  const personalEarly = usePersonalAccount();
   const mode =
     snapshot === null
-      ? earlyCalendarModeOf(search, cachedRole, isPhone)
-      : calendarModeOf(search, snapshot.viewer.role, isPhone);
+      ? personalEarly
+        ? MODE_MOJ
+        : earlyCalendarModeOf(search, cachedRole, isPhone)
+      : isPersonalAccount(snapshot)
+        ? MODE_MOJ
+        : calendarModeOf(search, snapshot.viewer.role, isPhone);
   const skeleton = calendarSkeletonShapeOf(search, cachedRole, isPhone);
   // The grid's one tab stop, remembered across re-renders and FORGOTTEN
   // whenever the month shown, the team chosen (story 3.3a) or the person
@@ -544,6 +555,8 @@ export function useCalendarScreen(
         : null,
     month,
     mode,
+    // STORY 22.2: either snapshot naming a personal account, so the page hides its switch from the first frame.
+    personal: personalEarly || isPersonalAccount(snapshot),
     skeleton,
     labels,
     gridFocus,

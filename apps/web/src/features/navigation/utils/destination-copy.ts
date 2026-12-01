@@ -29,6 +29,9 @@ const DESCRIPTIONS: Readonly<Record<NavigationKey, ReturnType<typeof destination
   'nav.timoviIRaspored': 'shell.description.timoviIRaspored',
   'nav.postavkeRotacije': 'shell.description.postavkeRotacije',
   'nav.organizacija': 'shell.description.organizacija',
+  // STORY 22.2.
+  'nav.mojTurnus': 'shell.description.mojTurnus',
+  'nav.postavke': 'shell.description.postavke',
 };
 
 /** A sheet row's one-line description: what the person finds behind it. */
@@ -45,7 +48,9 @@ export function destinationDescriptionMessageKey(
   | 'shell.description.povijestPromjena'
   | 'shell.description.timoviIRaspored'
   | 'shell.description.postavkeRotacije'
-  | 'shell.description.organizacija' {
+  | 'shell.description.organizacija'
+  | 'shell.description.mojTurnus'
+  | 'shell.description.postavke' {
   return DESCRIPTIONS[key];
 }
 

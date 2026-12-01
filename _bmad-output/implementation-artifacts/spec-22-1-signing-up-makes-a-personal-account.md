@@ -2,14 +2,14 @@
 title: 'Story 22.1: Signing up makes a personal account'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 baseline_commit: '7dd88cd96f298af9af87c43db4a5ce21a686a1a7'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-22-context.md'
 ---
 
-Status: in-review (built, review 1 patched; CI pending, no PR yet). Spec auto-approved on an unattended run; kept over 1600 tokens as one cross-layer goal. Baseline `origin/main` at 0085 (`7dd88cd9`); this story takes migration **0086**. Touches `hr.json` (hot file): no other story runs from this baseline in parallel.
+Status: done. PR #398, squash `de6e0626`, merged with `CI passed` green on its first run (run 46653614885, head `639a61e3`); no fix was pushed for CI. Spec auto-approved on an unattended run; kept over 1600 tokens as one cross-layer goal. Baseline `origin/main` at 0085 (`7dd88cd9`); this story takes migration **0086**. Touches `hr.json` (hot file): no other story runs from this baseline in parallel.
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
 
@@ -99,9 +99,9 @@ The type constant: `personal_type constant text := 'Osobni račun';`, equal to `
 - `pnpm typecheck && pnpm lint && pnpm build` -- expected: clean.
 - `pnpm --filter @shift/domain test`, `pnpm --filter web test` -- expected: green.
 - `pnpm exec vitest run test/resource-hygiene.test.ts test/supabase-scaffold.test.ts test/email-identity-rename.test.ts test/admin-auth-boundary.test.ts test/auth-email.test.ts test/localization-applied.test.ts` -- expected: green (DB-free).
-- DB-connecting (`create-organization`, `provisioning`, `housekeeping`) and e2e (`signup.spec`) -- written unrun; CI's fresh stack is their first run.
+- DB-connecting (`create-organization`, `provisioning`, `housekeeping`) and e2e (`signup.spec`) -- written unrun; CI's fresh stack ran them green in run 46653614885 (PR #398).
 
-**Results (2026-12-01, before review):** `pnpm typecheck`, `pnpm lint` and `pnpm build` clean. `@shift/domain` 1220 tests and `@shift/web` 7550 tests pass. Fifteen DB-free root files pass by name (`admin-auth-boundary`, `auth-email`, `email-identity-rename`, `localization-applied`, `localization-guard`, `feature-boundaries`, `import-cycles`, `e2e-plural`, `e2e-midnight-guard`, `resource-hygiene`, `supabase-scaffold`, `key-hygiene`, `signup-probe`, `self-hosted-stack`, `runtime-parity`): 3942 passed, 311 skipped. The auth email templates were regenerated with `node scripts/auth-email-templates.mjs`. The I/O matrix's database rows (founding, bad input, second member, team, operator organization, conversion) are covered only by `test/create-organization.test.ts` and `test/provisioning.test.ts`. Those are DB-connecting and written unrun (STRICT DATABASE RULE), so CI's fresh stack is their first run; until then a failure there is expected to be a fault in an unrun case. The `admin-auth` row of the matrix ran: `test/admin-auth-boundary.test.ts` covers the 409 and the compensation. Story 22.1 was implemented in the orchestrating session, not by a fresh subagent, to save usage on an unattended run.
+**Results (2026-12-01, before review):** `pnpm typecheck`, `pnpm lint` and `pnpm build` clean. `@shift/domain` 1220 tests and `@shift/web` 7550 tests pass. Fifteen DB-free root files pass by name (`admin-auth-boundary`, `auth-email`, `email-identity-rename`, `localization-applied`, `localization-guard`, `feature-boundaries`, `import-cycles`, `e2e-plural`, `e2e-midnight-guard`, `resource-hygiene`, `supabase-scaffold`, `key-hygiene`, `signup-probe`, `self-hosted-stack`, `runtime-parity`): 3942 passed, 311 skipped. The auth email templates were regenerated with `node scripts/auth-email-templates.mjs`. The I/O matrix's database rows (founding, bad input, second member, team, operator organization, conversion) are covered only by `test/create-organization.test.ts` and `test/provisioning.test.ts`. Those are DB-connecting and were written unrun (STRICT DATABASE RULE); CI's fresh stack ran them first, in run 46653614885 of PR #398, and they passed, as did `signup.spec` in its e2e job. The `admin-auth` row of the matrix ran: `test/admin-auth-boundary.test.ts` covers the 409 and the compensation. Story 22.1 was implemented in the orchestrating session, not by a fresh subagent, to save usage on an unattended run.
 
 **Review 1 (Blind Hunter, Epic AC Auditor, Unrun DB Test Auditor; the three layers the run asked for):** no intent gap or spec defect, so no loopback. Patched:
 - The trigger now refuses a stranger in the insert policy's own words (42501) instead of letting the row through, so a definer writing as such a session cannot add a row either.

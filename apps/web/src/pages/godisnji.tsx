@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import { CalendarPlus } from '@/components/ui/icon';
 import { Notice } from '@/components/ui/notice';
 import { PageActions, PageHeader, PageTitle } from '@/components/ui/page-header';
+import { MemberLeaveCard } from '@/features/leave/components/member-leave-card';
 import { LeaveOverviewBody } from '@/features/leave/components/leave-overview-body';
 import { LeaveOverviewFilters } from '@/features/leave/components/leave-overview-filters';
 import { MyLeaveBody } from '@/features/leave/components/my-leave-body';
@@ -20,6 +21,7 @@ import {
   GODISNJI_LOADING,
   GODISNJI_OVERVIEW,
   GODISNJI_OWN,
+  GODISNJI_PERSONAL,
   godisnjiSearchOf,
   godisnjiSearchRewriteOf,
   type GodisnjiSearch,
@@ -83,6 +85,10 @@ export function GodisnjiScreen() {
     return <GodisnjiOwn />;
   }
 
+  if (screen.view === GODISNJI_PERSONAL && screen.viewerMemberId !== null) {
+    return <GodisnjiPersonal memberId={screen.viewerMemberId} />;
+  }
+
   return (
     <main
       className="mx-auto flex w-full min-w-0 max-w-5xl flex-1 flex-col gap-6 p-6"
@@ -123,6 +129,25 @@ export function GodisnjiScreen() {
           )}
         </Card>
       )}
+    </main>
+  );
+}
+
+/**
+ * STORY 22.2 (AD-29, UX-DR87): a personal account's *Godišnji*. The person is
+ * their own admin, so their leave is recorded directly, through the admin's
+ * one record path (the member page's leave card: its figures, its records and
+ * *Upiši odsutnost*), never a request and never the overview of others.
+ */
+function GodisnjiPersonal({ memberId }: { readonly memberId: string }) {
+  return (
+    <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-1 flex-col gap-6 p-6">
+      <PageHeader>
+        <PageTitle asChild>
+          <h1>{t('nav.godisnji')}</h1>
+        </PageTitle>
+      </PageHeader>
+      <MemberLeaveCard memberId={memberId} />
     </main>
   );
 }

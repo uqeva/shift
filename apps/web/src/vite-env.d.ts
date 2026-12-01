@@ -23,6 +23,13 @@ interface ImportMetaEnv {
    * control; `scripts/ci/require-config.mjs` refuses it for production.
    */
   readonly VITE_SIGNUP_ENABLED?: string;
+  /**
+   * Story 22.2 (AD-29, P-7): the platform's contact address, a `mailto:` for
+   * *Za tvrtke i organizacije: javi nam se*. Never committed; refused for
+   * production when missing or a placeholder (`require-config.mjs`). Unset,
+   * the line is plain text.
+   */
+  readonly VITE_CONTACT_EMAIL?: string;
 }
 
 interface ImportMeta {

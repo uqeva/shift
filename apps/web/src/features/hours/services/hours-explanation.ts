@@ -1,3 +1,4 @@
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import {
   HOURS_FIGURE_HOLIDAY,
   HOURS_FIGURE_LEAVE,
@@ -195,6 +196,21 @@ interface LineNames {
   readonly teams: ReadonlyMap<string, string>;
   readonly types: ReadonlyMap<string, string>;
   readonly inConflict: ReadonlySet<string>;
+  /** STORY 22.2 (AD-29): a personal account's lines name no team, not even `bez tima`. */
+  readonly personal: boolean;
+}
+
+/** A line's words: `{team} · {shiftType}…`, or for a personal account the shift type alone (story 22.2). */
+function lineText(
+  names: LineNames,
+  pair: { readonly team: string; readonly shiftType: string },
+  source: string | null,
+): string {
+  if (names.personal) {
+    return source === null ? t('sati.explain.personalLeaveLine', pair) : t('sati.explain.personalLine', { ...pair, source });
+  }
+
+  return source === null ? t('sati.explain.leaveLine', pair) : t('sati.explain.line', { ...pair, source });
 }
 
 /**
@@ -252,6 +268,7 @@ export function hoursExplanationOf(
       teams: new Map(snapshot.teams.map((team) => [team.id, team.name])),
       types: new Map(snapshot.types.map((type) => [type.id, type.name])),
       inConflict: new Set(collisions.map(collisionKeyOf)),
+      personal: isPersonalAccount(snapshot),
     };
     const monthText = t('sati.explain.month', { month: month.monthName, year: month.year });
     const context =
@@ -292,7 +309,7 @@ export function hoursExplanationOf(
       return {
         key: `${operand.date}|${operand.teamId}`,
         date: dateOf(operand.date),
-        label: t('sati.explain.line', { team, shiftType, source: t(hoursSourceMessageKey(operand.source)) }),
+        label: lineText(names, { team, shiftType }, t(hoursSourceMessageKey(operand.source))),
         source: operand.source,
         amount: figureOf(operand.minutes),
         conflict: names.inConflict.has(collisionKeyOf({ memberId, date: operand.date, teamId: operand.teamId })),
@@ -363,13 +380,13 @@ function leaveEquationOf(
       const key = collisionKeyOf({ memberId: history.memberId, date, teamId: shift.teamId });
       const pair = namesOf(names, shift.teamId, shift.shiftTypeId);
 
-      if (!decided.leave.has(key)) return t('sati.explain.leaveLine', pair);
+      if (!decided.leave.has(key)) return lineText(names, pair, null);
 
       const decision = decided.accepted.has(key) ? LEAVE_DECISION_ACCEPTED : LEAVE_DECISION_REPLACED;
 
       decisions.push(decision);
 
-      return t('sati.explain.line', { ...pair, source: t(leaveDecisionMessageKey(decision)) });
+      return lineText(names, pair, t(leaveDecisionMessageKey(decision)));
     });
 
     return {

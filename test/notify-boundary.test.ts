@@ -1420,7 +1420,7 @@ function serviceRoleClient(client: Client): OutboxClient {
           data = (
             await client.query(
               `select id::text as id, code, subject_id::text as subject_id, channel, operands, attempts,
-                      claimed_at::text as claimed_at, email, locale, timezone, slug, organization_name, subscriptions
+                      claimed_at::text as claimed_at, email, locale, timezone, slug, organization_name, subscriptions, personal
                  from public.claim_notifications($1)`,
               [args['p_limit']],
             )

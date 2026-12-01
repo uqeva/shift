@@ -1,3 +1,4 @@
+import type { AccountModeReader } from '@/features/navigation/services/account-mode';
 import { Outlet, createRootRouteWithContext } from '@tanstack/react-router';
 import type { Session } from '@supabase/supabase-js';
 
@@ -73,6 +74,13 @@ export interface AppRouterContext {
    * the level per keystroke (`@/features/navigation/services/admin-guard`).
    */
   readonly currentMemberRole: MemberRoleReader;
+  /**
+   * STORY 22.2 (AD-29): which kind of account the session is in, for the one
+   * guard that sends a personal account away from an organization's routes
+   * (`withholdFromPersonal`). Optional: a guard's node test supplies it only
+   * where it asserts it, and absent the guard admits.
+   */
+  readonly currentAccountMode?: AccountModeReader;
   /**
    * Whether the route tree has a screen for a pathname (C512, E853).
    *

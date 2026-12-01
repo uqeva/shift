@@ -6,7 +6,7 @@ import { PageHeader, PageTitle } from '@/components/ui/page-header';
 import { ConflictsBody } from '@/features/conflicts/components/conflicts-body';
 import { useConflictsQueue } from '@/features/conflicts/hooks/use-conflicts-queue';
 import { t } from '@/lib/i18n';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requireOrganizationAdmin } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 
 /**
@@ -63,7 +63,7 @@ export function ZaOdlukuScreen() {
 export const zaOdlukuRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/za-odluku',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`). */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, and story 22.2's: a personal account goes to *Danas* (`@/features/navigation/services/admin-guard`). */
+  beforeLoad: requireOrganizationAdmin,
   component: ZaOdlukuScreen,
 });

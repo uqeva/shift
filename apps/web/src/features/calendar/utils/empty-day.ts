@@ -8,8 +8,14 @@
  */
 
 /** What an empty day says: inactive that day, or on no team (taken off its shift included). */
-export function dayEmptyMessageKey(day: { readonly inactive: boolean }): 'kalendar.day.noTeam' | 'kalendar.day.inactive' {
-  return day.inactive ? 'kalendar.day.inactive' : 'kalendar.day.noTeam';
+export function dayEmptyMessageKey(
+  day: { readonly inactive: boolean },
+  personal = false,
+): 'kalendar.day.noTeam' | 'kalendar.day.inactive' | 'kalendar.day.noShift' {
+  if (day.inactive) return 'kalendar.day.inactive';
+
+  // STORY 22.2 (AD-29): a personal account has no team to be on; its empty day has no shift.
+  return personal ? 'kalendar.day.noShift' : 'kalendar.day.noTeam';
 }
 
 /**
@@ -19,8 +25,11 @@ export function dayEmptyMessageKey(day: { readonly inactive: boolean }): 'kalend
 export function dayListEmptyMessageKey(
   inactive: boolean,
   ofPerson: boolean,
-): 'kalendar.noTeam' | 'kalendar.inactive' | 'kalendar.person.noTeam' | 'kalendar.person.inactive' {
+  personal = false,
+): 'kalendar.noTeam' | 'kalendar.inactive' | 'kalendar.person.noTeam' | 'kalendar.person.inactive' | 'kalendar.noSchedule' {
   if (ofPerson) return inactive ? 'kalendar.person.inactive' : 'kalendar.person.noTeam';
+  if (inactive) return 'kalendar.inactive';
 
-  return inactive ? 'kalendar.inactive' : 'kalendar.noTeam';
+  // STORY 22.2 (AD-29): a personal account's empty month has no shift yet, never "no team".
+  return personal ? 'kalendar.noSchedule' : 'kalendar.noTeam';
 }

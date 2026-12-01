@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 
 import type { LoginPage } from '../../pages/login.page.ts';
-import { connect } from '../../utils/database-helper.ts';
+import { removeSignupAccount as removeSignup } from '../../utils/database-helper.ts';
 import { fill, hr, plural } from '../../utils/i18n.ts';
 import { expect, test } from '../../utils/custom-fixtures.ts';
 
@@ -142,37 +142,6 @@ async function linkMailedTo(address: string, type: 'signup' | 'recovery' = 'sign
   throw new Error(`no ${type} mail reached the catcher for ${address}`);
 }
 
-/**
- * The account, its organization (if it founded one) and their rows, as the
- * owner. BEST-EFFORT, in foreign-key order (review of 19.3): the organization
- * cascades its members and scoped rows (0002's zero-admins constraint trigger
- * lets a member go with its organization), the attempts have no foreign key,
- * the account goes last. A failing step is logged and never masks the test's
- * own failure.
- */
-async function removeSignup(address: string): Promise<void> {
-  let client;
-  try {
-    client = await connect();
-  } catch (cause) {
-    console.error('signup cleanup: no connection', cause);
-    return;
-  }
-  const account = 'select id from auth.users where lower(email) = lower($1)';
-  for (const [sql, label] of [
-    [`delete from public.organizations where founded_by in (${account})`, 'organization'],
-    [`delete from private.organization_attempts where auth_user_id in (${account})`, 'attempts'],
-    ['delete from auth.users where lower(email) = lower($1)', 'account'],
-  ] as const) {
-    try {
-      await client.query(sql, [address]);
-    } catch (cause) {
-      console.error(`signup cleanup (${label})`, cause);
-    }
-  }
-  await client.end().catch(() => undefined);
-}
-
 /** Signs `address` up, opens the mailed link and sets a password on it: lands on step 1. */
 async function signUpAndConfirm(page: Page, loginPage: LoginPage, address: string): Promise<void> {
   await page.goto('/registracija');
@@ -187,7 +156,7 @@ async function signUpAndConfirm(page: Page, loginPage: LoginPage, address: strin
   await expect(loginPage.heading(hr.signup.setup.heading)).toBeVisible();
 }
 
-test('a mailed signup link sets the password, and step 1 founds a personal account (stories 19.3, 22.1)', async ({ page, loginPage, hourBandsPage }) => {
+test('a mailed signup link sets the password, and step 1 founds a personal account (stories 19.3, 22.1)', async ({ page, loginPage }) => {
   const address = `e2e-found-${randomUUID()}@example.com`;
   const { setup } = hr.signup;
   try {
@@ -212,29 +181,64 @@ test('a mailed signup link sets the password, and step 1 founds a personal accou
     await loginPage.setupSubmit.click();
 
     // ORGANIZATION_CREATED: refreshed, claimed, and on *Danas* (story 22.1,
-    // AD-24 as amended: a personal account is not sent to steps 2-7). Until
-    // 22.3 the card still offers setup: five steps left.
+    // AD-24 as amended: a personal account is not sent to steps 2-7). STORY
+    // 22.2: the organization's setup card is withheld (22.3 adds its own), and
+    // steps 2-7 send a personal account back to *Danas*.
     await expect(page).toHaveURL('/danas');
     await expect(loginPage.heading(hr.nav.danas)).toBeVisible();
-    await expect(loginPage.onboardingCardTitle(plural(hr.onboarding.card.title, 5))).toBeVisible();
-
-    // Back to step 2 from the card; one band is the fact: the rail says
-    // *postavljeno*, the forward control *Dalje: Smjene*, the card one fewer.
-    await loginPage.onboardingCardLink(hr.onboarding.step.hourBands).click();
-    await expect(page).toHaveURL('/postavljanje/satni-pojasi');
-    await hourBandsPage.addBand('Jutro', '06:00');
-    await expect(loginPage.setupRailStep(hr.onboarding.step.hourBands, hr.onboarding.state.set)).toBeVisible();
-    await expect(loginPage.setupNextLink(hr.onboarding.step.teams)).toBeVisible();
-    await loginPage.setupExitLink.click();
-    await expect(loginPage.onboardingCardTitle(plural(hr.onboarding.card.title, 4))).toBeVisible();
-
-    // Sakrij, confirmed: the card is gone, and stays gone after a reload.
-    await loginPage.onboardingHideButton.click();
-    await loginPage.onboardingConfirmHide.click();
-    await expect(loginPage.onboardingCardTitle(plural(hr.onboarding.card.title, 4))).toHaveCount(0);
-    await page.reload();
+    await expect(loginPage.onboardingCardTitle(plural(hr.onboarding.card.title, 5))).toHaveCount(0);
+    // No card at all, whatever its count: its *Sakrij* is never drawn.
+    await expect(loginPage.onboardingHideButton).toHaveCount(0);
+    await page.goto('/postavljanje/satni-pojasi');
+    await expect(page).toHaveURL('/danas');
     await expect(loginPage.heading(hr.nav.danas)).toBeVisible();
-    await expect(loginPage.onboardingCardTitle(plural(hr.onboarding.card.title, 4))).toHaveCount(0);
+  } finally {
+    await removeSignup(address);
+  }
+});
+
+test('a personal account sees only its own app, and is sent to Danas from an organization\'s routes (story 22.2)', async ({ page, loginPage }) => {
+  const address = `e2e-personal-${randomUUID()}@example.com`;
+  try {
+    await signUpAndConfirm(page, loginPage, address);
+    await loginPage.fillSetup();
+    await loginPage.setupSubmit.click();
+    await expect(page).toHaveURL('/danas');
+
+    // Its six destinations, by data (AD-29), and none of an organization's.
+    for (const name of [hr.nav.danas, hr.nav.kalendar, hr.nav.sati, hr.nav.godisnji, hr.nav.mojTurnus, hr.nav.postavke]) {
+      await expect(loginPage.navigationLink(name, { exact: true })).toBeVisible();
+    }
+    for (const name of [hr.nav.zaOdluku, hr.nav.ljudi, hr.nav.rucniRaspored, hr.nav.povijestPromjena, hr.nav.timoviIRaspored, hr.nav.organizacija]) {
+      await expect(loginPage.navigationLink(name, { exact: true })).toHaveCount(0);
+    }
+    // UX-DR87 (P-7): the contact line at the sidebar's foot, a `mailto:` to the build's address.
+    await expect(loginPage.chromeContactLink).toHaveAttribute('href', /^mailto:/);
+
+    // One guard: every hidden route sends it to *Danas*, by URL as by a stored link.
+    for (const path of ['/za-odluku', '/ljudi', '/ljudi/smjene', '/rucni-raspored', '/povijest-promjena', '/timovi-i-raspored', '/kalendar/zamjena', '/godisnji/zatrazi', '/postavljanje/timovi']) {
+      await page.goto(path);
+      await expect(page, path).toHaveURL('/danas');
+      await expect(loginPage.heading(hr.nav.danas)).toBeVisible();
+    }
+
+    // *Kalendar* is *Moj raspored* alone, with the contact line where *Svi timovi* was.
+    await page.goto('/kalendar?prikaz=sve');
+    await expect(loginPage.heading(hr.nav.kalendar)).toBeVisible();
+    await expect(loginPage.text(hr.kalendar.mode.sve)).toHaveCount(0);
+    await expect(loginPage.mainContactLink).toBeVisible();
+
+    // *Godišnji*: the person records their own leave, never a request.
+    await page.goto('/godisnji');
+    await expect(loginPage.heading(hr.nav.godisnji)).toBeVisible();
+    await expect(loginPage.linkNamed(hr.godisnji.request.action)).toHaveCount(0);
+    await expect(loginPage.buttonNamed(fill(hr.ljudi.leaveRecord.recordName, { name: 'Ivana Horvat' }))).toBeVisible();
+
+    // *Postavke* and *Moj turnus*.
+    await page.goto('/organizacija');
+    await expect(loginPage.heading(hr.nav.postavke)).toBeVisible();
+    await page.goto('/moj-turnus');
+    await expect(loginPage.heading(hr.nav.mojTurnus)).toBeVisible();
   } finally {
     await removeSignup(address);
   }

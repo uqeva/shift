@@ -11,6 +11,7 @@ import { useLeaveRequestForm, useLeaveRequestView } from '@/features/leave/hooks
 import { GODISNJI_LOADING, GODISNJI_OVERVIEW, GODISNJI_OWN } from '@/features/leave/services/leave-overview';
 import { LEAVE_REQUEST_HEADING_ID } from '@/features/leave/services/my-leave';
 import { t } from '@/lib/i18n';
+import { withholdFromPersonal } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 import { keepFocusOnAlert } from '@/utils/retry-focus';
 
@@ -106,5 +107,7 @@ function LeaveRequestScreen() {
 export const godisnjiZatraziRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/godisnji/zatrazi',
+  /** STORY 22.2 (AD-29): an organization's route; a personal account goes to *Danas*. */
+  beforeLoad: withholdFromPersonal,
   component: GodisnjiZatraziScreen,
 });

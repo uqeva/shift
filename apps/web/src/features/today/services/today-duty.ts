@@ -433,3 +433,14 @@ export function dutyNoteMessageKey(
     }
   }
 }
+
+/**
+ * STORY 22.2 (AD-29): a personal account's own or added shift with no team,
+ * in words that name none (not even `bez tima`). A replacement never happens
+ * there: a personal account has no colleague.
+ */
+export function dutyNoteAloneMessageKey(
+  kind: typeof NOTE_OWN | typeof NOTE_ADDED,
+): 'danas.duty.noteOwnAlone' | 'danas.duty.noteAddedAlone' {
+  return kind === NOTE_OWN ? 'danas.duty.noteOwnAlone' : 'danas.duty.noteAddedAlone';
+}

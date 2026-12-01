@@ -68,6 +68,14 @@ inputs:
     description: Production only, when migrations are pending - the UTC time of the backup taken for them.
     required: false
     default: ''
+  contact-email:
+    description: >-
+      Story 22.2 (AD-29, P-7): VITE_CONTACT_EMAIL for this build, the address
+      the contact line opens, passed ONLY from the same vars.VITE_CONTACT_EMAIL
+      the calling job's Check configuration step hands require-config.mjs,
+      which refuses production without a real one. Empty: the line is text.
+    required: false
+    default: ''
   signup-enabled:
     description: >-
       Story 19.2 (AD-21's third switch): VITE_SIGNUP_ENABLED for this build,
@@ -140,6 +148,7 @@ runs:
         VITE_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.supabase-publishable-key }}
         VITE_VAPID_PUBLIC_KEY: ${{ inputs.vapid-public-key }}
         VITE_SIGNUP_ENABLED: ${{ inputs.signup-enabled }}
+        VITE_CONTACT_EMAIL: ${{ inputs.contact-email }}
       run: |
         if [ "$ENVIRONMENT" = production ] && [ -n "$VITE_SIGNUP_ENABLED" ] && [ "$VITE_SIGNUP_ENABLED" != false ]; then
           echo "::error title=Refused variable::VITE_SIGNUP_ENABLED is set for production (AD-21)"

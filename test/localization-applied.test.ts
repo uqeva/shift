@@ -170,8 +170,9 @@ function shiftTypesScreenParts(): string[] {
 }
 
 /** The two shift type pages, from the fixture rather than written out. */
-const SHIFT_TYPE_PAGES = [SHIFT_TYPE_LIST_PARTS.page, SHIFT_TYPE_EDIT_PARTS.page].map((parts) =>
-  join(webRoot, 'src', ...parts),
+// Story 22.2: *Moj turnus*, a personal account's page over the same list.
+const SHIFT_TYPE_PAGES = [SHIFT_TYPE_LIST_PARTS.page, SHIFT_TYPE_LIST_PARTS.personalPage, SHIFT_TYPE_EDIT_PARTS.page].map(
+  (parts) => join(webRoot, 'src', ...parts),
 );
 
 /** The rule modules beside the two sets' parts. */

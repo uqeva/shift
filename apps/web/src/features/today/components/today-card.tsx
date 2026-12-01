@@ -21,13 +21,14 @@ import {
   type TodayHalf,
   type TodayShift,
 } from '@/features/today/services/today';
+import { usePersonalAccount } from '@/features/organization/hooks/use-personal-account';
 import { t } from '@/lib/i18n';
 
 /**
  * One shift of today: the type's name, its range and the team, each on its
  * own; a shift from yesterday still running now says so, muted (`od jučer`).
  */
-function renderShift(shift: TodayShift, index: number): ReactNode {
+function renderShift(shift: TodayShift, index: number, personal: boolean): ReactNode {
   return (
     <li key={`${String(index)}-${String(shift.teamId)}`} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
       {/* STORY 21.18: a shift the holiday emptied reads *blagdan*, the star beside it. */}
@@ -48,7 +49,10 @@ function renderShift(shift: TodayShift, index: number): ReactNode {
           <span className="sr-only">{t('kalendar.cell.assigned')}</span>
         </span>
       ) : null}
-      <span className="min-w-0 break-words text-muted-foreground">{shift.teamName ?? t('kalendar.cell.noTeam')}</span>
+      {/* STORY 22.2 (AD-29): a personal account's shift names no team, not even `bez tima`. */}
+      {personal && shift.teamName === null ? null : (
+        <span className="min-w-0 break-words text-muted-foreground">{shift.teamName ?? t('kalendar.cell.noTeam')}</span>
+      )}
     </li>
   );
 }
@@ -67,7 +71,7 @@ function renderHalf(half: TodayHalf): ReactNode {
 }
 
 /** What follows the case's sentence: the leave's range and cost, today's shifts, or the free day's type. */
-function renderDetail(todayCase: Exclude<TodayCase, { readonly kind: typeof CASE_DUTY }>): ReactNode {
+function renderDetail(todayCase: Exclude<TodayCase, { readonly kind: typeof CASE_DUTY }>, personal: boolean): ReactNode {
   if (todayCase.kind === CASE_LEAVE) {
     // STORY 13.7: a stored half whose shift is gone names its date with its half, in place of the range.
     const range =
@@ -95,7 +99,7 @@ function renderDetail(todayCase: Exclude<TodayCase, { readonly kind: typeof CASE
     // 24 h duty is the duty-block's (6.2).
     return (
       <>
-        <ul className="grid gap-2">{todayCase.shifts.map(renderShift)}</ul>
+        <ul className="grid gap-2">{todayCase.shifts.map((shift, index) => renderShift(shift, index, personal))}</ul>
         {todayCase.half === undefined ? null : renderHalf(todayCase.half)}
       </>
     );
@@ -104,9 +108,9 @@ function renderDetail(todayCase: Exclude<TodayCase, { readonly kind: typeof CASE
   // What is true, never an empty area: the free day's type and team, or no
   // shift — on no team, or inactive (B449).
   return todayCase.shift === null ? (
-    <p className="text-muted-foreground">{t(dayEmptyMessageKey(todayCase))}</p>
+    <p className="text-muted-foreground">{t(dayEmptyMessageKey(todayCase, personal))}</p>
   ) : (
-    <ul className="grid gap-2">{renderShift(todayCase.shift, 0)}</ul>
+    <ul className="grid gap-2">{renderShift(todayCase.shift, 0, personal)}</ul>
   );
 }
 
@@ -130,6 +134,7 @@ export function TodayCard({
   readonly holiday?: string | undefined;
 }): ReactNode {
   const headingId = useId();
+  const personal = usePersonalAccount();
   const holidayMark = holiday === undefined ? null : <HolidayMark name={holiday} className="text-sm" />;
 
   if (todayCase.kind === CASE_DUTY) {
@@ -138,7 +143,8 @@ export function TodayCard({
         {holidayMark}
         {/* STORY 13.7: a half day on a duty is named under the duty-block. */}
         {todayCase.half === undefined ? null : renderHalf(todayCase.half)}
-        <OwnTeamLine team={ownTeam} />
+        {/* STORY 22.2 (AD-29): a personal account has no team: no `Bez tima` line. */}
+        {personal ? null : <OwnTeamLine team={ownTeam} />}
         {loan === undefined ? null : <LoanNoticeLine notice={loan} />}
       </DutyBlock>
     );
@@ -154,8 +160,9 @@ export function TodayCard({
             : t(todayCaseMessageKey(todayCase.kind))}
         </h2>
         {holidayMark}
-        {renderDetail(todayCase)}
-        <OwnTeamLine team={ownTeam} />
+        {renderDetail(todayCase, personal)}
+        {/* STORY 22.2 (AD-29): a personal account has no team: no `Bez tima` line. */}
+        {personal ? null : <OwnTeamLine team={ownTeam} />}
         {loan === undefined ? null : <LoanNoticeLine notice={loan} />}
       </section>
     </Card>

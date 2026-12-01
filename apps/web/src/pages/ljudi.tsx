@@ -29,7 +29,7 @@ import {
 import { DESTINATIONS } from '@/features/navigation/utils/destinations';
 import { MemberDirectory } from '@/features/teams/components/member-directory';
 import { useMemberDirectory, type DirectoryNavigate } from '@/features/teams/hooks/use-member-directory';
-import { guardMemberRole } from '@/features/navigation/services/admin-guard';
+import { guardMemberRole, withholdFromPersonal } from '@/features/navigation/services/admin-guard';
 import { appLayoutRoute } from '@/pages/_app';
 import { keepFocusOnAlert } from '@/utils/retry-focus';
 import { NO_TEXT } from '@/utils/text';
@@ -256,6 +256,9 @@ export const ljudiRoute = createRoute({
     // A READ THAT CANNOT FAIL OPEN: a rejection, a timeout included, comes back
     // as `MEMBER_ROLE_UNAVAILABLE`, logged, which places no content.
     const ljudiView = ljudiViewOf(await guardMemberRole(options));
+
+    // STORY 22.2 (AD-29): *Ljudi* is an organization's; a personal account goes to *Danas*.
+    await withholdFromPersonal(options);
 
     if (ljudiView !== null) return { ljudiView };
 

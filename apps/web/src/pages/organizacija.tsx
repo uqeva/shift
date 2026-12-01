@@ -1,3 +1,4 @@
+import { usePersonalAccount } from '@/features/organization/hooks/use-personal-account';
 import { Link, createRoute } from '@tanstack/react-router';
 
 import { OfflineNote } from '@/components/offline-note';
@@ -46,6 +47,8 @@ export function OrganizacijaScreen() {
   const absenceTypes = useOrganizationAbsenceTypes();
   const jobRoles = useOrganizationJobRoles();
   const holidays = useOrganizationHolidays();
+  // STORY 22.2 (AD-29): a personal account's settings are *Postavke*, its own.
+  const personal = usePersonalAccount();
 
   return (
     <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-1 flex-col gap-6 p-6">
@@ -58,10 +61,10 @@ export function OrganizacijaScreen() {
         <div className="min-w-0">
           <PageTitle asChild>
             <h1>
-              {t('nav.organizacija')}
+              {personal ? t('nav.postavke') : t('nav.organizacija')}
             </h1>
           </PageTitle>
-          <PageDescription>{t('organization.lede')}</PageDescription>
+          <PageDescription>{personal ? t('organization.personalLede') : t('organization.lede')}</PageDescription>
         </div>
         {/* STORY 2.1b: the hour band editor, reached from here rather than
             from the navigation, so the destinations stay eight. A link in the

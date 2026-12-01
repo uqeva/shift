@@ -7,6 +7,7 @@ import {
   dutyEndLineMessageKey,
   dutyHeadlineMessageKey,
   dutyLegStateMessageKey,
+  dutyNoteAloneMessageKey,
   dutyNoteMessageKey,
   endLinePointOf,
   NOTE_OWN,
@@ -17,6 +18,7 @@ import {
   type TodayDuty,
   type TodayDutyLeg,
 } from '@/features/today/services/today-duty';
+import { usePersonalAccount } from '@/features/organization/hooks/use-personal-account';
 import { t } from '@/lib/i18n';
 
 /** Each leg state's icon: a shape as well as its word, never a colour alone. */
@@ -37,14 +39,16 @@ function pointText(point: DutyPoint): string {
 }
 
 /** Whose shift a leg is, in words: the member replaced is named only on a replacement. */
-function noteText(note: DutyLegNote): string {
-  return note.kind === NOTE_REPLACING
-    ? t(dutyNoteMessageKey(note.kind), { name: note.member, team: note.team })
-    : t(dutyNoteMessageKey(note.kind), { team: note.team ?? t('kalendar.cell.noTeam') });
+function noteText(note: DutyLegNote, personal: boolean): string {
+  if (note.kind === NOTE_REPLACING) return t(dutyNoteMessageKey(note.kind), { name: note.member, team: note.team });
+  // STORY 22.2 (AD-29): a personal account's shift names no team, not even `bez tima`.
+  if (personal && note.team === null) return t(dutyNoteAloneMessageKey(note.kind));
+
+  return t(dutyNoteMessageKey(note.kind), { team: note.team ?? t('kalendar.cell.noTeam') });
 }
 
 /** One leg: its state in words with its icon, then the type, its range and whose shift it is. */
-function renderLeg(leg: TodayDutyLeg, index: number): ReactNode {
+function renderLeg(leg: TodayDutyLeg, index: number, personal: boolean): ReactNode {
   const Icon = LEG_ICONS[leg.state];
 
   return (
@@ -57,7 +61,7 @@ function renderLeg(leg: TodayDutyLeg, index: number): ReactNode {
           {leg.range === null ? null : <span className="tabular-nums">{leg.range}</span>}
         </p>
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 break-words text-sm text-muted-foreground">
-          <span className="min-w-0 break-words">{noteText(leg.note)}</span>
+          <span className="min-w-0 break-words">{noteText(leg.note, personal)}</span>
           {/* STORY 21.6 (UX-DR73): a Personal Shift's pencil and `ručno`, as the today card draws them. */}
           {leg.note.kind === NOTE_OWN && leg.note.assigned === true ? (
             <span className="inline-flex items-center gap-1">
@@ -82,6 +86,7 @@ function renderLeg(leg: TodayDutyLeg, index: number): ReactNode {
  */
 export function DutyBlock({ duty, children }: { readonly duty: TodayDuty; readonly children?: ReactNode }): ReactNode {
   const headingId = useId();
+  const personal = usePersonalAccount();
   const progress = t('danas.duty.progress', {
     done: durationText(duty.elapsed),
     total: durationText(duty.total),
@@ -128,7 +133,7 @@ export function DutyBlock({ duty, children }: { readonly duty: TodayDuty; readon
             <span>{pointText(duty.end)}</span>
           </p>
         </div>
-        <ul className="grid gap-3">{duty.legs.map(renderLeg)}</ul>
+        <ul className="grid gap-3">{duty.legs.map((leg, index) => renderLeg(leg, index, personal))}</ul>
         {children}
       </section>
     </Card>

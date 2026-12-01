@@ -1,3 +1,4 @@
+import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -97,17 +98,23 @@ export function OrganizationSettingsCard({
       ) : null;
     }
 
+    // STORY 22.2 (AD-29, P-11): a personal account's *Postavke* keep the
+    // time and leave year, carry-over, hour bands, absence types and holidays,
+    // and none of an organization's: its profile (name, logo, accent), fire
+    // ranks, the organization-wide email switch, minimum members, job roles.
+    const organizationOnly = !isPersonalAccount(organization);
+
     return (
       <>
-        <OrganizationProfileCard settings={settings} organization={organization} />
+        {organizationOnly ? <OrganizationProfileCard settings={settings} organization={organization} /> : null}
         <OrganizationTimeCard settings={settings} organization={organization} />
         <OrganizationCarryOverCard settings={settings} organization={organization} />
-        <OrganizationFireRanksCard settings={settings} organization={organization} />
-        <OrganizationEmailNotificationsCard settings={settings} organization={organization} />
-        <OrganizationMinimumMembersCard settings={settings} organization={organization} />
+        {organizationOnly ? <OrganizationFireRanksCard settings={settings} organization={organization} /> : null}
+        {organizationOnly ? <OrganizationEmailNotificationsCard settings={settings} organization={organization} /> : null}
+        {organizationOnly ? <OrganizationMinimumMembersCard settings={settings} organization={organization} /> : null}
         <OrganizationHourBandsCard hourBands={hourBands} />
         <OrganizationAbsenceTypesCard absenceTypes={absenceTypes} />
-        <OrganizationJobRolesCard jobRoles={jobRoles} />
+        {organizationOnly ? <OrganizationJobRolesCard jobRoles={jobRoles} /> : null}
         <OrganizationHolidaysCard holidays={holidays} />
       </>
     );

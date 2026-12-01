@@ -268,6 +268,7 @@ export const OBAVIJESTI = {
   },
   footer: {
     reason: 'Ovu poruku primaš jer su ti u organizaciji {organizationName} uključene obavijesti e-poštom.',
+    personalReason: 'Ovu poruku primaš jer su ti u Smjenku uključene obavijesti e-poštom.',
     settings: 'Obavijesti e-poštom isključuješ u aplikaciji, pod Obavijesti',
   },
   email: {
@@ -307,6 +308,7 @@ export const PODSJETNICI = {
   },
   footer: {
     reason: 'Ovaj podsjetnik primaš jer su ti u organizaciji {organizationName} uključeni podsjetnici e-poštom.',
+    personalReason: 'Ovaj podsjetnik primaš jer su ti u Smjenku uključeni podsjetnici e-poštom.',
     settings: 'Podsjetnike e-poštom isključuješ u aplikaciji, pod Obavijesti → Podsjetnici',
   },
 } as const;
@@ -560,8 +562,50 @@ export interface RenderTarget {
   readonly appUrl: string;
   /** The organization's slug: the sign-in link names it. */
   readonly slug: string | null;
-  /** The organization's name: every body names it. */
+  /** The organization's name: every body of an organization's names it. */
   readonly organizationName: string | null;
+  /**
+   * Story 22.2 (AD-29): the organization is a personal account (0086, from
+   * the claim since 0087). Its bodies drop {@link ORGANIZATION_PREFIX} and its
+   * footer gives the reason alone ({@link footerReasonOf}). Optional and
+   * lenient: absent (a claim before 0087) is an organization's.
+   */
+  readonly personal?: boolean | undefined;
+}
+
+/**
+ * Story 22.2 (AD-29): how every body begins, `{organizationName}: `. A
+ * personal account's "organization" is the person's own name, so its bodies
+ * begin after it: the same message, naming no organization. Every body of
+ * {@link OBAVIJESTI} and {@link PODSJETNICI} begins with it
+ * (`test/notify-reminder.test.ts`).
+ */
+export const ORGANIZATION_PREFIX = '{organizationName}: ';
+
+/**
+ * A body template as a personal account's email says it: {@link ORGANIZATION_PREFIX}
+ * dropped, and the sentence that followed it begun with a capital (`Za 2 h, …`).
+ */
+export function personalBodyOf(template: string): string {
+  if (!template.startsWith(ORGANIZATION_PREFIX)) return template;
+
+  const rest = template.slice(ORGANIZATION_PREFIX.length);
+
+  return rest.charAt(0).toLocaleUpperCase('hr') + rest.slice(1);
+}
+
+/**
+ * The footer's reason: an organization's names it; a personal account's gives
+ * the reason alone, naming no organization (story 22.2, as an Auth email's
+ * does). The settings line stays: it is where email is turned off.
+ */
+export function footerReasonOf(
+  footer: { readonly reason: string; readonly personalReason: string },
+  personal: boolean,
+  organizationName: string,
+): string | null {
+  // `null` only where `interpolate` refuses (a placeholder with no value), as every other part.
+  return personal ? footer.personalReason : interpolate(footer.reason, { organizationName });
 }
 
 /**
@@ -698,7 +742,7 @@ type Composed =
       readonly action: string;
       readonly link: string;
       readonly linkPath: string;
-      /** Why the email came, naming the organization. */
+      /** Why the email came: naming the organization, or for a personal account the reason alone (22.2). */
       readonly reason: string;
       /** Where email is turned off; the text says it before the settings link. */
       readonly settings: string;
@@ -744,8 +788,9 @@ function compose(code: string, locale: string | null, operands: unknown, target:
     }
   }
 
+  const personal = target.personal === true;
   if (isReminder) {
-    return composeReminder(language, operands as Record<string, unknown>, values, target.appUrl, slug, organizationName);
+    return composeReminder(language, operands as Record<string, unknown>, values, target.appUrl, slug, organizationName, personal);
   }
   if (codeKey === undefined) return { ok: false, code: MESSAGE_UNKNOWN };
 
@@ -778,9 +823,9 @@ function compose(code: string, locale: string | null, operands: unknown, target:
 
   const message = messages[key];
   const subject = interpolate(message.subject, values);
-  const body = interpolate(message.body, values);
+  const body = interpolate(personal ? personalBodyOf(message.body) : message.body, values);
   const action = interpolate(message.action, values);
-  const reason = interpolate(messages.footer.reason, { organizationName });
+  const reason = footerReasonOf(messages.footer, personal, organizationName);
   if (subject === null || body === null || action === null || reason === null) return { ok: false, code: OPERANDS_INVALID };
 
   return {
@@ -812,6 +857,7 @@ function composeReminder(
   appUrl: string,
   slug: string,
   organizationName: string,
+  personal: boolean,
 ): Composed {
   const reminders = REMINDERS_BY_LANGUAGE[language] ?? REMINDERS_BY_LANGUAGE[FALLBACK_LANGUAGE];
   if (reminders === undefined) return { ok: false, code: MESSAGE_UNKNOWN };
@@ -847,9 +893,9 @@ function composeReminder(
 
   const message = reminders[key];
   const subject = interpolate(message.subject, values);
-  const body = interpolate(message.body, values);
+  const body = interpolate(personal ? personalBodyOf(message.body) : message.body, values);
   const action = interpolate(message.action, values);
-  const reason = interpolate(reminders.footer.reason, { organizationName });
+  const reason = footerReasonOf(reminders.footer, personal, organizationName);
   if (subject === null || body === null || action === null || reason === null) return { ok: false, code: OPERANDS_INVALID };
 
   return {

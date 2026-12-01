@@ -623,6 +623,8 @@ jobs:
           TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
           VITE_SIGNUP_ENABLED: ${{ vars.VITE_SIGNUP_ENABLED }}
+          # Story 22.2 (P-7): required for production, a real address, by require-config itself.
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
         run: >-
           node scripts/ci/require-config.mjs --environment staging
           var:APP_ORIGINS var:SUPABASE_API_URL:https-origin var:SUPABASE_PUBLISHABLE_KEY:publishable
@@ -655,6 +657,8 @@ jobs:
           # Story 19.2: the same variable the Check configuration step hands
           # require-config.mjs, and no other source (AD-21's third switch).
           signup-enabled: ${{ vars.VITE_SIGNUP_ENABLED }}
+          # Story 22.2 (P-7): the contact line's address, the variable the check above read.
+          contact-email: ${{ vars.VITE_CONTACT_EMAIL }}
 
   # The SPA, the Supabase environment it was built with, Kong's one answer on
   # the signup route (story 19.1: `200 {}`, for a synthesized address Kong
@@ -744,6 +748,8 @@ jobs:
           TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
           # Story 19.1 (AD-21): refused for production by require-config itself.
           VITE_SIGNUP_ENABLED: ${{ vars.VITE_SIGNUP_ENABLED }}
+          # Story 22.2 (P-7): required for production, a real address, by require-config itself.
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
         run: >-
           node scripts/ci/require-config.mjs --environment production
           var:APP_ORIGINS var:SUPABASE_API_URL:https-origin var:SUPABASE_PUBLISHABLE_KEY:publishable
@@ -780,6 +786,8 @@ jobs:
           # Story 19.2: the variable require-config.mjs refused above if set;
           # the action refuses it for production again before it builds.
           signup-enabled: ${{ vars.VITE_SIGNUP_ENABLED }}
+          # Story 22.2 (P-7): the contact line's address, the variable the check above read.
+          contact-email: ${{ vars.VITE_CONTACT_EMAIL }}
 
   # Anonymous: production has no smoke account, so nothing here signs in.
   smoke-production:

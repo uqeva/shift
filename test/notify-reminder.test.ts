@@ -25,7 +25,9 @@ import { createHandler } from '../supabase/functions/notify/run.ts';
 import {
   LAST_SHIFT_MINUTE,
   MESSAGE_OF_CODE,
+  OBAVIJESTI,
   OPERANDS_INVALID,
+  ORGANIZATION_PREFIX,
   PODSJETNICI,
   REMINDER_CODE,
   REMINDER_LEADS,
@@ -471,5 +473,59 @@ describe('story 21.2: a reminder of a Personal Shift with no team, and the batch
     for (const operands of [{ effectiveFrom: '2046-03-02' }, { effectiveFrom: '2046-03-02', source: 'ROTATION' }, { effectiveFrom: '2046-02-30', source: 'TEAM' }]) {
       expect(render('SCHEDULE_SOURCE_CHANGED', 'hr', operands, TARGET), JSON.stringify(operands)).toEqual({ ok: false, code: OPERANDS_INVALID });
     }
+  });
+});
+
+describe("story 22.2: a personal account's emails and reminders name no organization (AD-29)", () => {
+  const PERSON = 'Ana Horvat';
+  const PERSONAL = { appUrl: APP_URL, slug: 'o-abcdefghijkl', organizationName: PERSON, personal: true } as const;
+  const personalLinkTo = (path: string): string => `${APP_URL}/prijava/o-abcdefghijkl?povratak=${encodeURIComponent(path)}`;
+  const teamless = (overrides: Record<string, unknown> = {}): Record<string, unknown> => {
+    const { teamId: _team, teamName: _name, ...rest } = operands(overrides);
+    return rest;
+  };
+
+  it("begins every body with the organization's name, which a personal account drops", () => {
+    const bodies = [
+      ...Object.entries(OBAVIJESTI).filter(([key]) => key !== 'footer' && key !== 'email'),
+      ...Object.entries(PODSJETNICI).filter(([key]) => key !== 'footer'),
+    ].map(([key, message]) => [key, (message as { body: string }).body] as const);
+    expect(bodies.length).toBeGreaterThan(10);
+    for (const [key, body] of bodies) expect(body.startsWith(ORGANIZATION_PREFIX), key).toBe(true);
+    // Each footer has its personal reason, naming no organization.
+    for (const footer of [OBAVIJESTI.footer, PODSJETNICI.footer]) {
+      expect(footer.reason).toContain('{organizationName}');
+      expect(footer.personalReason).not.toMatch(/\{|organizacij/u);
+    }
+  });
+
+  it("renders a personal account's reminder with no name in the body and the reason alone in the footer", () => {
+    expect(render(REMINDER_CODE, 'hr', teamless(), PERSONAL)).toEqual({
+      ok: true,
+      subject: 'Za 2 h radiš: Dnevna 07:00–19:00',
+      text:
+        `Za 2 h, 23.11.2026, radiš: Dnevna 07:00–19:00. Otvori dan u kalendaru: ${personalLinkTo('/kalendar?mjesec=2026-11&dan=2026-11-23')}` +
+        `\n\nOvaj podsjetnik primaš jer su ti u Smjenku uključeni podsjetnici e-poštom.\nPodsjetnike e-poštom isključuješ u aplikaciji, pod Obavijesti → Podsjetnici: ${personalLinkTo('/obavijesti')}`,
+    });
+    const push = renderPush(REMINDER_CODE, 'hr', teamless(), PERSONAL);
+    expect(push).toMatchObject({ ok: true });
+    expect(JSON.stringify(push)).not.toContain(PERSON);
+  });
+
+  it("renders a personal account's notification the same way, and an organization's exactly as before", () => {
+    const operandsOf = { from: '2046-03-02', to: '2046-03-31', days: 12 };
+    const rendered = render('SCHEDULE_ASSIGNED', 'hr', operandsOf, PERSONAL);
+    expect(rendered).toEqual({
+      ok: true,
+      subject: 'Raspored ti je izmijenjen od 02.03.2046 do 31.03.2046',
+      text:
+        `Raspored ti je izmijenjen od 02.03.2046 do 31.03.2046 (izmijenjenih dana: 12). Otvori kalendar: ${personalLinkTo('/kalendar')}` +
+        `\n\nOvu poruku primaš jer su ti u Smjenku uključene obavijesti e-poštom.\nObavijesti e-poštom isključuješ u aplikaciji, pod Obavijesti: ${personalLinkTo('/obavijesti')}`,
+    });
+    expect(JSON.stringify(rendered)).not.toContain(PERSON);
+    // `personal: false` and an absent flag (a claim before 0087) are an organization's.
+    const before = render('SCHEDULE_ASSIGNED', 'hr', operandsOf, TARGET);
+    expect(render('SCHEDULE_ASSIGNED', 'hr', operandsOf, { ...TARGET, personal: false })).toEqual(before);
+    expect(JSON.stringify(before)).toContain(`${ORGANIZATION_NAME}: raspored`);
   });
 });

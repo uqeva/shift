@@ -129,6 +129,7 @@ import {
   translationKeys,
   UPDATE_NOTICE,
   OFFLINE_NOTE,
+  CONTACT_LINE,
   OFFLINE_WRITE_NOTE,
 } from './source-guards.fixture';
 
@@ -170,7 +171,7 @@ export const KEY_SOURCES = [
   // NINETY SINCE STORY 19.4 (D10): the resend's name written once more, and its wait.
   // EIGHTY-ONE SINCE STORY 22.1 (UX-DR86): step 1 asks no organization name, slug
   // or type (ten fewer), and signup names the way for companies (one more).
-  { name: 'the signup screens', file: SIGNUP_SCREEN, keys: translationKeys, strings: 81 },
+  { name: 'the signup screens', file: SIGNUP_SCREEN, keys: translationKeys, strings: 80 },
   { name: 'the signup rules', file: SIGNUP_KEYS, keys: messageKeyUnions, strings: 10 },
   // STORY 19.3: step 1's rules, seven local refusals, three failures, and the two notices after an answer (review of 19.3).
   // NINE SINCE STORY 22.1: four local refusals (no name, slug or type).
@@ -182,6 +183,8 @@ export const KEY_SOURCES = [
   { name: 'the update notice', file: UPDATE_NOTICE, keys: translationKeys, strings: 2 },
   // STORY 8.2. ONE on the as-of note: *Bez veze · stanje od …*.
   { name: 'the as-of note', file: OFFLINE_NOTE, keys: translationKeys, strings: 1 },
+  // STORY 22.2: the contact line, its words as a link or as plain text.
+  { name: 'the contact line', file: CONTACT_LINE, keys: translationKeys, strings: 2 },
   // STORY 8.3a. TWO on the offline write note: the save's and the sign-in's.
   { name: 'the offline write note', file: OFFLINE_WRITE_NOTE, keys: translationKeys, strings: 2 },
   // THREE on the sign-in frame (visual refresh A; glass since story 15.3): the
@@ -279,7 +282,7 @@ export const KEY_SOURCES = [
   // preview's title, three ledes, *Natrag* and three saves, and the official
   // names through the hook (`nationalHolidayMessageKey`). A HUNDRED AND SIXTY:
   // the read's retry is the shared `shell.retry`, and the preview's changed line.
-  { name: 'the organization settings surface', file: SETTINGS, keys: translationKeys, strings: 160 },
+  { name: 'the organization settings surface', file: SETTINGS, keys: translationKeys, strings: 162 },
   {
     // EIGHT on the member list since story 1.5b, up from five, and the number is
     // still small because most of what this screen says is read off a table
@@ -569,7 +572,7 @@ export const KEY_SOURCES = [
     name: 'the Danas rules',
     file: TODAY_KEYS,
     keys: messageKeyUnions,
-    strings: 11,
+    strings: 12,
   },
   {
     // STORY 6.2: the duty's two headlines, its two end lines, the three leg
@@ -577,7 +580,7 @@ export const KEY_SOURCES = [
     name: 'the Danas duty rules',
     file: TODAY_DUTY_KEYS,
     keys: messageKeyUnions,
-    strings: 10,
+    strings: 12,
   },
   {
     // STORY 6.3: the subtitle's four statuses and its working shift with or
@@ -687,7 +690,7 @@ export const KEY_SOURCES = [
     file: SHIFT_TYPE_LIST,
     keys: translationKeys,
     // STORY 19.4: the kind's Odaberi and the empty state's two lines.
-    strings: 32,
+    strings: 34,
   },
   {
     // On one type: the facts a row says (as on the list), the name and Save,
@@ -995,7 +998,7 @@ export const KEY_SOURCES = [
     // 240 SINCE STORY 21.18: the holiday's calls — the shared mark's `blagdan {name}` and an emptied cell's `blagdan` (`holiday-mark.tsx`), the date head's `blagdan {name}` (`date-grid.tsx`), the key's word and line, and the day detail's `{team} ne radi na blagdan.` and `Prema rotaciji: {type}.`.
     // 239 SINCE ITS REVIEW: the emptied day's sentence moved to `holidayOffMessageKey` (the day detail's rules).
     // 244 SINCE STORY 21.8: a teamless Personal Shift's *Predloži zamjenu*, named by its date, and the sent line's `bez tima`.
-    strings: 244,
+    strings: 245,
   },
   {
     // STORY 12.2. On the swap proposal: its heading (twice, once while the
@@ -1071,7 +1074,7 @@ export const KEY_SOURCES = [
     name: 'the calendar empty-day words',
     file: CALENDAR_EMPTY_DAY_KEYS,
     keys: memberListKeys,
-    strings: 6,
+    strings: 8,
   },
   {
     // STORY 3.2b: the four marks' labels and the no-rotation label a cell's
@@ -1233,7 +1236,7 @@ export const KEY_SOURCES = [
     keys: translationKeys,
     // SIXTY-SIX SINCE STORY 21.23: the overview's lede gone, and the search's
     // placeholder the shared `Traži…` rather than its label again.
-    strings: 66,
+    strings: 67,
   },
   {
     // STORY 9.3. On the request form: its heading (twice, once while the role
@@ -1818,7 +1821,7 @@ export const KEY_SOURCES = [
     keys: (text: string) => [...translationKeys(text), ...messageKeyUnions(text)],
     // 14 SINCE STORY 21.6: a teamless line's `bez tima`.
     // 15 SINCE STORY 21.19: the holiday figure's name, *Sati na blagdan*.
-    strings: 15,
+    strings: 16,
   },
   {
     // STORY 18.5: a member's own loan, covering today or ahead, off
@@ -2347,7 +2350,7 @@ export const KEY_SOURCES = [
     name: 'the destination copy mapping',
     file: DESTINATION_COPY_KEYS,
     keys: messageKeyUnions,
-    strings: 13,
+    strings: 15,
   },
   // ONE each, exactly. The seven together are what make the set comparison
   // below hold once `hr.json` gained eight `nav.*` keys: a key declared and
