@@ -189,7 +189,7 @@ test('a mailed signup link sets the password, and step 1 founds a personal accou
     // 22.3: its own, *Upiši svoj turnus*, stands there instead.
     await page.goto('/danas');
     await expect(loginPage.onboardingCardTitle(plural(hr.onboarding.card.title, 5))).toHaveCount(0);
-    await expect(loginPage.heading(hr.onboarding.personal.title)).toBeVisible();
+    await expect(loginPage.onboardingCardTitle(hr.onboarding.personal.title)).toBeVisible();
     // Steps 2-7 send a personal account back to *Danas*.
     await page.goto('/postavljanje/satni-pojasi');
     await expect(page).toHaveURL('/danas');
@@ -331,7 +331,7 @@ test('a personal account sets up its own shifts, turnus and a single day on Moj 
     // Both facts exist: the card is gone from *Danas*.
     await page.goto('/danas');
     await expect(loginPage.heading(hr.nav.danas)).toBeVisible();
-    await expect(loginPage.heading(hr.onboarding.personal.title)).toHaveCount(0);
+    await expect(loginPage.onboardingCardTitle(hr.onboarding.personal.title)).toHaveCount(0);
 
     // *Pojedinačni dani*: one date to a day off, nothing chosen for the person first.
     await page.goto('/moj-turnus');
