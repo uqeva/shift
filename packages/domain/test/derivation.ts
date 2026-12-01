@@ -5,6 +5,9 @@ import {
   HOURS_FIGURE_LEAVE,
   HOURS_FIGURE_TOTAL,
   LEAVE_HALF_FIRST,
+  PERSONAL_ASSIGNMENT_SHIFT,
+  SCHEDULE_SOURCE_MANUAL,
+  SCHEDULE_SOURCE_PERSONAL,
   collisionsOf,
   datesOfMonth,
   explainMemberHours,
@@ -15,16 +18,19 @@ import {
   rosterOn,
   scheduleOfMonth,
   shortStaffedShiftsOf,
+  type CollisionInput,
   type CollisionLeaveRecord,
   type HourBand,
   type HoursFigureCode,
   type MemberHoursInput,
+  type PersonalAssignment,
   type RosterMember,
   type RosterOverride,
   type RotationAssignment,
   type RotationStep,
   type ShiftType,
   type ShiftTypeOverride,
+  type ScheduleVersion,
   type ShiftTypeVersion,
 } from '../src/index.js';
 import {
@@ -162,6 +168,8 @@ export interface Organization {
   readonly members: readonly RosterMember[];
   /** Spread into every input when given (story 21.15); absent, the inputs are exactly as before. */
   readonly holidays?: HolidayLists;
+  /** The collision input's `personal` when given (story 22.4, R17); absent, the input is exactly as before. */
+  readonly personal?: boolean;
 }
 
 export function shared(organization: Organization) {
@@ -196,6 +204,15 @@ export const figuresOf = (fixture: Fixture): readonly HoursFigureCode[] => [
   { code: HOURS_FIGURE_LEAVE },
 ];
 
+/** The organization's collision input over {@link leaveRecordsOf}, with its `personal` when given (story 22.4). */
+export function collisionInputOf(organization: Organization): CollisionInput {
+  return {
+    ...shared(organization),
+    leaveRecords: leaveRecordsOf(organization.fixture),
+    ...(organization.personal === undefined ? {} : { personal: organization.personal }),
+  };
+}
+
 /** Every figure the engine derives from the schedule, for one organization over the window. */
 export function derivedFiguresOf(organization: Organization) {
   const { fixture, members } = organization;
@@ -218,12 +235,42 @@ export function derivedFiguresOf(organization: Organization) {
         leaveCost: leaveCostOf(input, WINDOW.from, WINDOW.to),
       };
     }),
-    collisions: collisionsOf({ ...shared(organization), leaveRecords }),
+    collisions: collisionsOf(collisionInputOf(organization)),
     staffing: MONTHS.flatMap((month) =>
       datesOfMonth(month).flatMap((date) => teamIds.map((teamId) => peopleAtWorkOn(staffingInput, teamId, date))),
     ),
     shortStaffed: shortStaffedShiftsOf(staffingInput, WINDOW.from, WINDOW.to),
   };
+}
+
+/**
+ * {@link membersOf} with every way a member's day is decided (R15.3): the
+ * member on no team works the first working type on three dates (an
+ * assignment, no team), the first team's member 1 is on a personal rotation
+ * from 2026-03-16, and the third team's member 1 is manual only from
+ * 2026-04-01. (Moved from `holidays.test.ts`, story 22.4.)
+ */
+export function plannedMembersOf(fixture: Fixture): readonly RosterMember[] {
+  const [first] = workingOf(fixture);
+  const [a, , c] = fixture.teams;
+  const { patternId, offsetStepId } = fixture.assignments[0]!;
+  const rotation: ScheduleVersion = { effectiveFrom: '2026-03-16', source: SCHEDULE_SOURCE_PERSONAL, patternId, offsetStepId };
+  const manual: ScheduleVersion = { effectiveFrom: '2026-04-01', source: SCHEDULE_SOURCE_MANUAL, patternId: null, offsetStepId: null };
+  return membersOf(fixture).map((member): RosterMember => {
+    if (member.id === 'teamless') {
+      const assignments: PersonalAssignment[] = ['2026-03-02', '2026-03-21', '2026-04-04'].map((date) => ({
+        id: `teamless-${date}`,
+        date,
+        kind: PERSONAL_ASSIGNMENT_SHIFT,
+        shiftTypeId: first!,
+        teamId: null,
+      }));
+      return { ...member, personalAssignments: assignments };
+    }
+    if (member.id === `${a!.id}-1`) return { ...member, scheduleVersions: [rotation] };
+    if (member.id === `${c!.id}-1`) return { ...member, scheduleVersions: [manual] };
+    return member;
+  });
 }
 
 export const digestOf = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');

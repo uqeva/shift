@@ -25,11 +25,18 @@ import { withinTimeBudget } from '@/utils/time-budget';
  * a failure here ADMITS (an organization's answer) and is logged: failing
  * closed would send an operator's admin away from their own screens whenever
  * the organization row could not be read.
+ *
+ * STORY 22.4: a mode that cannot be read is {@link ACCOUNT_UNKNOWN}, not an
+ * organization's, so a guard that sends an ORGANIZATION away (`/moj-turnus`'s)
+ * admits it too. Every guard that keeps a personal account away still admits
+ * it, since it is not `personal`.
  */
-export type AccountMode = 'personal' | 'organization';
+export type AccountMode = 'personal' | 'organization' | 'unknown';
 
 export const ACCOUNT_PERSONAL: AccountMode = 'personal';
 export const ACCOUNT_ORGANIZATION: AccountMode = 'organization';
+/** The organization could not be read (story 22.4): every guard admits. */
+export const ACCOUNT_UNKNOWN: AccountMode = 'unknown';
 
 /** Logged when the mode cannot be read; the guard then admits. */
 export const ACCOUNT_MODE_UNAVAILABLE = 'ACCOUNT_MODE_UNAVAILABLE';
@@ -40,9 +47,15 @@ export type AccountModeReader = () => Promise<AccountMode>;
 /** As much of the query cache as the reader uses. */
 export type AccountModeCache = Pick<QueryClient, 'fetchQuery' | 'getQueryData'>;
 
-/** The mode an organization read's answer names: personal only for a read snapshot that says so. */
+/**
+ * The mode an organization read's answer names: personal only for a read
+ * snapshot that says so, an organization's for any other read snapshot, and
+ * unknown with no answer or a failed one (story 22.4).
+ */
 export function accountModeOf(outcome: OrganizationOutcome | undefined): AccountMode {
-  return outcome !== undefined && outcome.ok && isPersonalAccount(outcome.snapshot) ? ACCOUNT_PERSONAL : ACCOUNT_ORGANIZATION;
+  if (outcome === undefined || !outcome.ok) return ACCOUNT_UNKNOWN;
+
+  return isPersonalAccount(outcome.snapshot) ? ACCOUNT_PERSONAL : ACCOUNT_ORGANIZATION;
 }
 
 /**
@@ -76,7 +89,7 @@ export function cachedAccountMode(
     } catch (failure) {
       console.error(ACCOUNT_MODE_UNAVAILABLE, failure);
 
-      return ACCOUNT_ORGANIZATION;
+      return ACCOUNT_UNKNOWN;
     }
   };
 }

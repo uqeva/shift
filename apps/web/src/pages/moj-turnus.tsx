@@ -8,7 +8,7 @@ import { useCalendarSnapshot } from '@/features/calendar/hooks/use-calendar-snap
 import { useErasureReads } from '@/features/conflicts/hooks/use-erasure-reads';
 import { PersonalTurnusCard } from '@/features/members/components/member-schedule-source-card';
 import { useMemberScheduleSource } from '@/features/members/hooks/use-member-schedule-source';
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requirePersonalTurnus } from '@/features/navigation/services/admin-guard';
 import { SingleDayCard } from '@/features/planning/components/single-day-card';
 import { useSingleDay } from '@/features/planning/hooks/use-single-day';
 import { ShiftTypeBatchDialog } from '@/features/shift-types/components/shift-type-batch-dialog';
@@ -96,7 +96,7 @@ export function MojTurnusScreen() {
 export const mojTurnusRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/moj-turnus',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`): the person is their own admin. */
-  beforeLoad: requireAdmin,
+  /** The shared admin guard, then an organization sent to *Postavke rotacije* (`requirePersonalTurnus`, story 22.4): the person is their own admin. */
+  beforeLoad: requirePersonalTurnus,
   component: MojTurnusScreen,
 });

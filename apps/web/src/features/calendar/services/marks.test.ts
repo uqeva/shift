@@ -384,6 +384,37 @@ describe('a member', () => {
   });
 });
 
+describe('a personal account (story 22.4, R17): the leave wins, so no conflict is marked', () => {
+  it('marks the leave alone: no conflict and no uncovered mark, which is a decision nobody made', () => {
+    const personal: CalendarSnapshot = { ...pilot, personal: true };
+    const marks = calendarMarksOf(personal, [WORKED], []);
+    const month = monthOf(personal, [WORKED]);
+    const a = teamOf(PILOT, 0);
+
+    expect(marks.collisions).toEqual([]);
+    expect(marks.uncovered).toEqual([]);
+    // *Moj raspored*, the one view a personal account has: every leave date hatched, no ⚠.
+    expect(dayMarksOf(daysOf(month.days), [...WORKED_DATES, '2026-09-15'])).toEqual({
+      '2026-09-10': [['leave']],
+      '2026-09-11': [['leave']],
+      '2026-09-12': [['leave']],
+      '2026-09-13': [['leave']],
+      '2026-09-14': [['leave']],
+      '2026-09-15': [[]],
+    });
+    // A team grid marks a shift only where a conflict is open; a personal account has none.
+    expect(COLLIDING_DATES.map((date) => gridCellOf(month, a, date).modifiers)).toEqual([[], [], []]);
+  });
+
+  it('marks nothing uncovered even for a stored acceptance: a personal account decides nothing (review 1)', () => {
+    const personal: CalendarSnapshot = { ...pilot, personal: true };
+    const stored = [{ member_id: VIEWER_MEMBER, date: '2026-09-11', team_id: teamOf(PILOT, 0), kind: 'accept_uncovered', roster_override_id: null }];
+
+    expect(calendarMarksOf(personal, [WORKED], stored).uncovered).toEqual([]);
+    expect(calendarMarksOf(pilot, [WORKED], stored).uncovered).toHaveLength(1);
+  });
+});
+
 describe('a half day keeps its half in the leave marks (story 13.7)', () => {
   const HALF = { ...rowOf('record-half', '2026-09-16', '2026-09-17'), half: 'FIRST' };
 

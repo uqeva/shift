@@ -257,6 +257,34 @@ describe('a removal', () => {
   });
 });
 
+describe('a personal account (story 22.4, R17): the leave always wins, so it names no conflict', () => {
+  const personal = (): CalendarSnapshot => ({ ...snapshot, personal: true });
+
+  it('creates, clears and keeps nothing, for a new record, an amend and a removal alike', () => {
+    const none = { kind: LEAVE_CONFLICTS_KNOWN, created: [], cleared: [], kept: [] };
+
+    expect(
+      leaveConflictsOf(READ(), personal(), VIEWER_MEMBER, [OTHER], { target: null, next: { from: '2026-09-10', to: '2026-09-15' } }),
+    ).toEqual(none);
+    expect(
+      leaveConflictsOf(READ(), personal(), VIEWER_MEMBER, [OTHER, RECORD], { target: RECORD, next: { from: '2026-09-10', to: '2026-09-12' } }),
+    ).toEqual(none);
+    const removal = leaveConflictsOf(READ(), personal(), VIEWER_MEMBER, [OTHER, RECORD], { target: RECORD, next: null });
+
+    expect(removal).toEqual(none);
+    expect(leaveRemoveClearsOf(removal)).toBe(0);
+  });
+
+  it('lists nothing in the queue a personal account never sees, while an organization\'s lists each shift', () => {
+    const outcome = conflictsQueueOutcomeOf(personal(), [OTHER, RECORD].map(storedRow), [], '2026-09-01', [], []);
+
+    if (!outcome.ok) throw new Error(outcome.code);
+
+    expect(collisionRowsOf(outcome.view.rows)).toEqual([]);
+    expect(queuedCount([OTHER, RECORD])).toBeGreaterThan(0);
+  });
+});
+
 describe('unknown', () => {
   it.each([
     ['pending', { isPending: true, isError: false, fetchStatus: 'fetching', data: undefined }],

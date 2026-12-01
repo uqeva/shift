@@ -6,6 +6,7 @@ import {
   monthOf,
   overlappingLegsOf,
   rosterOverridesMadeInertOf,
+  unresolvedCollisionsOf,
   type DutyLeg,
   type MemberScheduleDay,
   type ScheduleInput,
@@ -294,7 +295,9 @@ export function newConflictsOf(
   // By key, so a shift moved from one team to another on a date still on leave is a new conflict too.
   const conflicts = (snapshot: CalendarSnapshot): ReadonlyMap<string, string> =>
     new Map(
-      collisionsOf(collisionInputOf(snapshot, own))
+      // STORY 22.4 (R17): through the one filter, with no resolution, so a collision a personal account's
+      // leave wins is no new conflict; an organization's collisions pass it unchanged.
+      unresolvedCollisionsOf(collisionsOf(collisionInputOf(snapshot, own)), [])
         .filter((collision) => collision.date >= window.from && collision.date <= window.to)
         .map((collision) => [collisionKeyOf(collision), collision.date]),
     );

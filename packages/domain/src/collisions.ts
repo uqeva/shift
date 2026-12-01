@@ -46,6 +46,18 @@
  * record over it collides like any working shift, keyed by the team it counts
  * with — which may be none (`teamId: null`, AD-4 as amended 2026-11-25).
  *
+ * LEAVE ALWAYS WINS IN A PERSONAL ACCOUNT (story 22.4, R17; AD-29). Nobody
+ * else can decide a personal account's Conflict, so with `personal` true in
+ * the input every collision carries `leaveWins: true`: it reads as resolved by
+ * Accept as Uncovered, by derivation, and nothing is stored. The one filter,
+ * {@link unresolvedCollisionsOf}, drops it, so it is listed, counted and
+ * erased nowhere ({@link erasedCollisionsOf} inherits that), and
+ * {@link leaveWinsKeysOf} gives its key for the hours' `leaveShifts`, as a
+ * stored acceptance's. It holds whenever the collision arises (R17.2): it is
+ * derived from the live records and schedule like every other. With
+ * `personal` absent or false no collision carries the key, and every output
+ * is byte-identical (R17.3).
+ *
  * Ranges are inclusive `from`–`to` calendar dates as in `leave.ts`. Dates are
  * `YYYY-MM-DD` strings: no `Date`, no time zone. Every breached precondition
  * throws a `RangeError` naming the offending value.
@@ -74,6 +86,11 @@ export interface CollisionInput
   > {
   /** Every live leave record, of any member of `members`, in any order; no two of one member share a date. */
   readonly leaveRecords: readonly CollisionLeaveRecord[];
+  /**
+   * The organization is a personal account (story 22.4, R17; AD-29): every
+   * collision is marked `leaveWins`. Absent or false, an organization's.
+   */
+  readonly personal?: boolean;
 }
 
 /**
@@ -88,6 +105,12 @@ export interface Collision {
   readonly teamId: string | null;
   readonly shiftTypeId: string;
   readonly leaveRecordId: string;
+  /**
+   * Story 22.4 (R17): the collision is a personal account's, so the leave wins
+   * and it reads as resolved by Accept as Uncovered. ABSENT on every
+   * organization's collision.
+   */
+  readonly leaveWins?: true;
 }
 
 /**
@@ -169,6 +192,7 @@ function compareCollisions(left: Collision, right: Collision): number {
  * its dates on which its member is active, and each WORKING shift of their
  * schedule on that date, one collision per team. Soonest first, then by
  * `teamId`, then by `memberId` (R6.8). Reads `input` and writes nothing (R6.2).
+ * In a personal account (`input.personal`), each one carries `leaveWins` (R17).
  *
  * @throws RangeError when two members of `members` share an id; when two
  *   leave records share an id; when the start or
@@ -224,7 +248,15 @@ export function collisionsOf(input: CollisionInput): readonly Collision[] {
             // The per-date rule of the cost, applied to this one shift: the two can never disagree.
             if (shift.shiftTypeId === null || teams.has(shift.teamId) || !isLeaveDay({ date: day.date, shifts: [shift] }, input.workingShiftTypeIds)) continue;
             teams.add(shift.teamId);
-            collisions.push({ memberId: member.id, date: day.date, teamId: shift.teamId, shiftTypeId: shift.shiftTypeId, leaveRecordId: record.id });
+            collisions.push({
+              memberId: member.id,
+              date: day.date,
+              teamId: shift.teamId,
+              shiftTypeId: shift.shiftTypeId,
+              leaveRecordId: record.id,
+              // R17: only a personal account's collision carries the key, so an organization's is byte-identical.
+              ...(input.personal === true ? { leaveWins: true as const } : {}),
+            });
           }
         }
       }
@@ -257,11 +289,31 @@ export interface CollisionResolution {
  * nothing, and a resolution that matches no collision has no effect. Every
  * surface that counts or lists unresolved conflicts derives through this, so
  * they agree on one set. Reads its input and writes nothing.
+ *
+ * Story 22.4 (R17): a collision marked `leaveWins` is resolved by derivation
+ * and is dropped too, whatever `resolutions` holds. With none marked, the
+ * answer is exactly as before.
  */
 export function unresolvedCollisionsOf(collisions: readonly Collision[], resolutions: readonly CollisionResolution[]): readonly Collision[] {
-  if (resolutions.length === 0) return collisions;
+  const open = collisions.some((collision) => collision.leaveWins === true)
+    ? collisions.filter((collision) => collision.leaveWins !== true)
+    : collisions;
+  if (resolutions.length === 0) return open;
   const resolved = new Set(resolutions.map(collisionKeyOf));
-  return collisions.filter((collision) => !resolved.has(collisionKeyOf(collision)));
+  return open.filter((collision) => !resolved.has(collisionKeyOf(collision)));
+}
+
+/**
+ * R17 (story 22.4): the key of each collision the leave wins (`leaveWins`),
+ * in their given order: the derived Accept as Uncovered of a personal
+ * account, which the hours take as their `leaveShifts` as they take a stored
+ * acceptance's. Empty for an organization's collisions. Reads its input and
+ * writes nothing.
+ */
+export function leaveWinsKeysOf(collisions: readonly Collision[]): readonly CollisionResolution[] {
+  return collisions
+    .filter((collision) => collision.leaveWins === true)
+    .map(({ memberId, date, teamId }) => ({ memberId, date, teamId }));
 }
 
 /**

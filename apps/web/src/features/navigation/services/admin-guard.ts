@@ -1,6 +1,6 @@
 import { redirect } from '@tanstack/react-router';
 
-import { ACCOUNT_PERSONAL, type AccountModeReader } from '@/features/navigation/services/account-mode';
+import { ACCOUNT_ORGANIZATION, ACCOUNT_PERSONAL, type AccountModeReader } from '@/features/navigation/services/account-mode';
 import { DESTINATIONS } from '@/features/navigation/utils/destinations';
 import {
   MEMBER_ROLE_UNAVAILABLE,
@@ -158,4 +158,30 @@ export const requireRotationSettings = async (options: RoleGuardOptions): Promis
   if (id !== null) throw redirect({ to: '/moj-turnus/smjene/$id', params: { id }, replace: true });
 
   throw redirect({ to: '/moj-turnus', replace: true });
+};
+
+/**
+ * STORY 22.4 (the `/moj-turnus` deferral of 22.3): *Moj turnus* and its shift
+ * type editor are a personal account's. An organization's admin who types the
+ * URL is sent to its own *Postavke rotacije* — the list to
+ * `/postavke-rotacije`, one type to `/postavke-rotacije/tipovi-smjena/$id` —
+ * replacing the entry, the mirror of {@link requireRotationSettings}. The
+ * shared admin guard first. A personal account is admitted, and so are a
+ * mode that cannot be read (`ACCOUNT_UNKNOWN`) and no reader in the context:
+ * only an organization positively read is sent away. NAVIGATION, NOT A
+ * CONTROL: the writes on either page are the shipped ones, under the same
+ * policies.
+ */
+export const requirePersonalTurnus = async (options: RoleGuardOptions): Promise<void> => {
+  await requireAdmin(options);
+
+  const read = options.context.currentAccountMode;
+
+  if (read === undefined || (await read()) !== ACCOUNT_ORGANIZATION) return;
+
+  const id = typeIdOf((options as { readonly params?: unknown }).params);
+
+  if (id !== null) throw redirect({ to: '/postavke-rotacije/tipovi-smjena/$id', params: { id }, replace: true });
+
+  throw redirect({ to: '/postavke-rotacije', replace: true });
 };

@@ -19,7 +19,9 @@
  * counts with, so the holiday empties that shift too (R15.4). The pilot also
  * holds a shift-type override making A work its second holiday (R13.3), and
  * UJ-5 a Personal Assignment of m2 on B's first one (R14.4): neither is
- * emptied.
+ * emptied. Since story 22.4 (R17), the pilot's teamless member on a personal
+ * rotation holds a full-day Leave Record over two of its shifts, in spring
+ * 2027: neither is at work, so neither is in a feed or reminded.
  *
  * PLAIN DATA, AND IT IMPORTS NOTHING, so the runtime-parity probe
  * (`probe.ts`) loads it unchanged under Node and under the pinned
@@ -337,6 +339,10 @@ const LEAVE: Readonly<Record<string, readonly { id: string; from: string; to: st
   'pilot-m2': [
     { id: 'pilot-leave-3', from: '2027-10-31', to: '2027-10-31', half: 'SECOND', absenceTypeId: 'pilot-sick' },
   ],
+  // Story 22.4 (R17): a full-day record over two Dan shifts of the teamless member's personal rotation (from
+  // 2027-04-05), whose every shift is personal as a personal account's member's are. Outside the ICS golden's
+  // window and the reminder clocks; R12 drops both shifts, whatever any resolution says.
+  'pilot-m4': [{ id: 'pilot-leave-4', from: '2027-04-13', to: '2027-04-14', absenceTypeId: 'pilot-annual' }],
   'uj5-m1': [
     { id: 'uj5-leave-1', from: '2026-03-30', to: '2026-03-31', absenceTypeId: 'uj5-annual' },
     { id: 'uj5-leave-2', from: '2026-10-26', to: '2026-10-26', half: 'SECOND', absenceTypeId: 'uj5-annual' },

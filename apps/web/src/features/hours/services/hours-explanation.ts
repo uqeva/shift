@@ -380,7 +380,9 @@ function leaveEquationOf(
       const key = collisionKeyOf({ memberId: history.memberId, date, teamId: shift.teamId });
       const pair = namesOf(names, shift.teamId, shift.shiftTypeId);
 
-      if (!decided.leave.has(key)) return lineText(names, pair, null);
+      // STORY 22.4 (R17): a personal account decides nothing. Its leave keys are the leave winning by
+      // derivation, so its lines name no decision (never *zamjena*, never *nepokriveno*).
+      if (!decided.leave.has(key) || names.personal) return lineText(names, pair, null);
 
       const decision = decided.accepted.has(key) ? LEAVE_DECISION_ACCEPTED : LEAVE_DECISION_REPLACED;
 

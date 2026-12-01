@@ -1039,3 +1039,88 @@ describe("several members' records on the admin path (leave in days, 2026-10-10)
     );
   });
 });
+
+describe('story 22.4 (R17) — in a personal account the leave always wins', () => {
+  const a = teamOf(PILOT, 0);
+
+  /** The same snapshot as a personal account's: the one fact, `personal` (AD-29). */
+  const personalOf = (snapshot: CalendarSnapshot): CalendarSnapshot => ({ ...snapshot, personal: true });
+
+  it('counts no conflict, and every collided shift is leave by derivation, never a decision', () => {
+    const organization = ready(admin, [WORKED]);
+    const personal = ready(personalOf(admin), [WORKED]);
+
+    if (organization.kind !== HOURS_CONFLICTS_READY || personal.kind !== HOURS_CONFLICTS_READY) throw new Error('not ready');
+
+    expect(organization.collisions).toHaveLength(3);
+    expect(organization.leaveKeys).toEqual([]);
+    expect(personal.collisions).toEqual([]);
+    expect(personal.leaveKeys).toEqual(organization.collisions.map(({ memberId, date, teamId }) => ({ memberId, date, teamId })));
+    // Not a decision: no leave line names Accept as Uncovered.
+    expect(personal.acceptedKeys).toEqual([]);
+    expect(personal.leaveRecords).toEqual(organization.leaveRecords);
+  });
+
+  it('takes the shifts out of the worked hours exactly as the stored Accept as Uncovered of every key does', () => {
+    const personal = ready(personalOf(admin), [WORKED]);
+    const organization = ready(admin, [WORKED]);
+
+    if (personal.kind !== HOURS_CONFLICTS_READY || organization.kind !== HOURS_CONFLICTS_READY) throw new Error('not ready');
+
+    const keys = organization.collisions.map(({ date, teamId }) => resolutionOf(VIEWER_MEMBER, date, teamId ?? a));
+    const decided = ready(admin, [WORKED], keys);
+
+    if (decided.kind !== HOURS_CONFLICTS_READY) throw new Error(decided.kind);
+
+    expect(decided.collisions).toEqual([]);
+    const won = ownFiguresOf(ownOf(personalOf(admin), personal.collisions, SEPTEMBER, personal.leaveKeys, personal.leaveRecords));
+    const accepted = ownFiguresOf(ownOf(admin, decided.collisions, SEPTEMBER, decided.leaveKeys, decided.leaveRecords));
+    const worked = ownFiguresOf(ownOf(admin, NO_COLLISIONS, SEPTEMBER, [], decided.leaveRecords));
+
+    expect(won.total).toEqual(accepted.total);
+    expect(won.bands).toEqual(accepted.bands);
+    expect(won.total).not.toEqual(worked.total);
+  });
+
+  it('still counts nothing when a stored resolution names one of its keys too', () => {
+    const personal = ready(personalOf(admin), [WORKED], [resolutionOf(VIEWER_MEMBER, '2026-09-11', a)]);
+
+    if (personal.kind !== HOURS_CONFLICTS_READY) throw new Error(personal.kind);
+
+    expect(personal.collisions).toEqual([]);
+    expect(personal.acceptedKeys).toEqual([{ memberId: VIEWER_MEMBER, date: '2026-09-11', teamId: a }]);
+  });
+
+  it('names no decision on a leave line: not Accept as Uncovered, never a replacement (review 1)', () => {
+    const snapshot = personalOf(admin);
+
+    for (const stored of [[], [resolutionOf(VIEWER_MEMBER, '2026-09-11', a)]]) {
+      const state = ready(snapshot, [WORKED], stored);
+
+      if (state.kind !== HOURS_CONFLICTS_READY) throw new Error(state.kind);
+
+      const view = hoursExplanationOf(
+        snapshot,
+        { memberId: null, figure: { code: HOURS_FIGURE_LEAVE, column: ANNUAL_LEAVE_ID } },
+        monthHeaderOf(SEPTEMBER, TODAY),
+        state.leaveKeys,
+        state.collisions,
+        state.leaveRecords,
+        state.acceptedKeys,
+      );
+
+      if (view?.kind !== EXPLANATION_LEAVE) throw new Error('refused');
+      expect(view.lines.length).toBeGreaterThan(0);
+      expect(view.lines.every((line) => line.decisions.length === 0 && !line.conflict)).toBe(true);
+      expect(view.lines.map((line) => line.label).join(' ')).not.toMatch(/nepokriveno|Zamjena/i);
+    }
+  });
+
+  it("marks the collision input of a personal snapshot alone (Q32: an organization's carries no key)", () => {
+    const records = organizationLeaveRecordsOf([WORKED], admin.members.map((one) => one.id))!;
+
+    expect(collisionInputOf(personalOf(admin), records).personal).toBe(true);
+    expect(Object.hasOwn(collisionInputOf(admin, records), 'personal')).toBe(false);
+    expect(Object.hasOwn(collisionInputOf({ ...admin, personal: false }, records), 'personal')).toBe(false);
+  });
+});

@@ -1,6 +1,6 @@
 import { createRoute } from '@tanstack/react-router';
 
-import { requireAdmin } from '@/features/navigation/services/admin-guard';
+import { requirePersonalTurnus } from '@/features/navigation/services/admin-guard';
 import { PERSONAL_EDIT_ROUTE, ShiftTypeEditRouteContext } from '@/features/shift-types/hooks/use-shift-type-edit-route';
 import { appLayoutRoute } from '@/pages/_app';
 import { MojTurnusScreen } from '@/pages/moj-turnus';
@@ -27,7 +27,7 @@ export function MojTurnusSmjenaScreen() {
 export const mojTurnusSmjenaRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/moj-turnus/smjene/$id',
-  /** The shared admin guard (`@/features/navigation/services/admin-guard`), as *Moj turnus*'s. */
-  beforeLoad: requireAdmin,
+  /** *Moj turnus*'s guard (`requirePersonalTurnus`): an organization goes to its own type's editor. */
+  beforeLoad: requirePersonalTurnus,
   component: MojTurnusSmjenaScreen,
 });
