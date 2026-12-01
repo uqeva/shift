@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 09-02-2026 14:26
-last_updated: 12-01-2026 12:00
+last_updated: 12-01-2026 18:00
 project: shift
 project_key: NOKEY
 tracking_system: file-system
@@ -731,7 +731,7 @@ development_status:
   20-6-the-pipeline-deploys-through-coolify: review  # built (inert until configured), reviewed twice (2nd: CI/CD security), CI pending; enabling waits: Coolify API token (it must carry `deploy`, 20.5), Tailscale OAuth client, GHCR read token on the host, 20.5
   20-7-backups-leave-the-host-and-a-restore-is-rehearsed: review  # built, CI pending; installed on the staging host, backup + drill PASS 2026-11-23; interim (local sets + tailnet pull + drill); off-host waits: H-11 + target credential
   20-8-someone-hears-when-shift-is-down: review  # built, CI pending; the founder set its three staging secrets and UPTIME_ENABLED (2026-11-24), so it runs once merged; interim (GitHub Actions every 30 min + host jobs-check); UptimeRobot and Coolify notifications wait: H-13, an alert channel
-  20-9-production-stands-up-on-coolify: backlog  # waits: epic 21 (founder 2026-11-25), 20.1-20.8, production DNS, Resend prod domain/key, all H decisions, restore drill passed, founder go
+  20-9-production-stands-up-on-coolify: backlog  # waits: epic 22 (founder 2026-12-01: production right after it; epic 21 no longer gates), 20.1-20.8, production DNS, Resend prod domain/key, all H decisions, restore drill passed, founder go
   epic-20-retrospective: optional
 
   # Pilot readiness (Epic 21), added 2026-11-25 by
@@ -773,6 +773,25 @@ development_status:
   21-27-emails-look-like-smjenko: done  # PR #390, squash 6e2f824, CI green (run 45859333772, first run); founder request 2026-11-26
   21-28-smjenko-is-found-by-search-engines: review  # built, CI pending; feat/landing-seo, no PR yet; founder request 2026-11-26 (landing SEO, app noindex, www redirect); no migration; LANDING_INDEXABLE=1 for production awaits the founder confirming
   epic-21-retrospective: done
+
+  # Personal accounts (Epic 22), added 2026-12-01 by
+  # _bmad-output/planning-artifacts/sprint-change-proposal-2026-12-01-personal-accounts.md
+  # (founder decisions 2026-12-01: self-service signup creates ONLY a free personal
+  # account, an organization of one; organizations are the operator's; production
+  # 20.9 right after this epic). Keys hand-inserted, not regenerated (see 1.1).
+  # Order = build order. 22.1 -> 22.2 -> 22.3; 22.4 needs only 22.1; 22.5 needs 22.1
+  # and shares hr.json with 22.2/22.3 (sequential there); 22.6 is last.
+  # Decisions P-1..P-13 (proposal 6) stand at the recommended defaults for planning;
+  # none blocks building. 22.5 waits on the founder's legal texts to PUBLISH only.
+  # Opening production signup stays D-S5 (section H), the founder's go, after 20.9.
+  epic-22: backlog  # personal accounts; then 20.9 production
+  22-1-signing-up-makes-a-personal-account: backlog  # migration (0086 at planning); AD-29, AD-23/AD-24 amended; security pass
+  22-2-a-personal-account-sees-only-its-own-app: backlog  # after 22.1; route guard + VITE_CONTACT_EMAIL; security pass
+  22-3-upiši-svoj-turnus-the-person-sets-up-their-own-shifts: backlog  # after 22.2; /moj-turnus, no new write path
+  22-4-in-a-personal-account-leave-always-wins: backlog  # after 22.1; engine rule R17, AD-19 parity
+  22-5-the-public-page-offers-besplatno-za-sebe-and-the-terms-and-p: backlog  # after 22.1; O2 (epic 19 A4); publishing waits: founder's legal texts (P-8)
+  22-6-production-signup-is-ready-to-open: backlog  # after 22.1-22.5; D-S5 review (epic 19 A3) + D6; then 20.9
+  epic-22-retrospective: optional
 action_items:
   - id: "epic-4-retro-item-1-fix-c1-a-sati-name-for-a-member-no-longe"
     epic: 4

@@ -155,7 +155,7 @@ Conflict exists  ⟺  a working Scheduled Shift's roster includes a Member
 
 - **R6.1** Detection creates a Conflict per affected working Scheduled Shift. Non-working shifts coinciding with leave create nothing.
 - **R6.2** Detection deletes, hides, and alters no Scheduled Shift.
-- **R6.3** A Conflict persists until an explicit Resolution is recorded. Nothing expires it, auto-clears it, or suppresses it from view.
+- **R6.3** A Conflict persists until an explicit Resolution is recorded. Nothing expires it, auto-clears it, or suppresses it from view. *(Amended 2026-12-01, sprint-change-proposal-2026-12-01-personal-accounts: except in a personal account, where R17 reads every Conflict as resolved.)*
 - **R6.4** Detection re-runs when: leave is recorded, amended, or deleted; an Override changes a shift type or a roster; a Member changes Team; a Member is deactivated; a Rotation changes.
 - **R6.5** There is no recomputation. A Conflict is derived on read from the Schedule and Leave Records, so R6.3 holds by construction — no event can be missed, because no event is what creates it. Only the Conflict Resolution is stored. See `ARCHITECTURE-SPINE.md` AD-4.
 - **R6.6** Exactly three Resolutions exist, each recording the acting Admin and a timestamp:
@@ -306,3 +306,10 @@ Leave Requests (CAP-19) and Swap Requests (CAP-22) are stored assertions by a Me
 - **R16.3** Picking a floater resolves the Conflict as Replace Member through a Personal Assignment. The floater gets the uncovered shift's Shift Type on d, counted with the Conflict's Team. The resolution references that assignment, and it matches only while the assignment is live (as a Roster Override's does, AD-4).
 - **R16.4** Covering a whole Leave Record is the same resolution, made once for each of its unresolved Conflicts, in one save. A date on which the chosen floater is not free is listed and left unresolved, never forced.
 - **R16.5** **Seasonal Members** are ordinary Members whose active status (R7, versioned) covers only their season. They are scheduled within it through the grid or a personal rotation (R15). Outside it they are on no roster, have no Personal Shift and are never suggested. Story 21.11 lets an Admin set a season's start and end in one step: today a Member's status allows only one scheduled change at a time.
+
+## 17. Personal accounts (added 2026-12-01, sprint-change-proposal-2026-12-01-personal-accounts; implemented by story 22.4)
+
+- **R17.0** A **personal account** is an Organization of one Member, its own Admin, flagged `personal` (ARCHITECTURE-SPINE AD-29). It has no Team, so every shift of its Member is a Personal Shift (R14, R15).
+- **R17.1** In a personal account nobody else can decide a Conflict, so **a Leave Record always wins**: every Conflict of its Member (R6.1) reads as resolved by **Accept as Uncovered**, by derivation. Nothing is stored. The shift leaves the Band Hours and counts as a Leave Day (R4.10), it is not an at-work shift (R12), so it is neither in the feed nor reminded, and no unresolved Conflict is listed or counted.
+- **R17.2** It holds whenever the Conflict arises: a Leave Record recorded over existing shifts, or a turnus, schedule version or Personal Assignment changed after the leave, alike.
+- **R17.3** An Organization that is not personal is unaffected: R6.3 holds, and with `personal` false every derivation is byte-identical over both fixtures.

@@ -1136,6 +1136,8 @@ A Loan is visible wherever the Member's shifts are.
 
 ### 5.24 Self-service Signup and Onboarding (added 2026-11-20, sprint-change-proposal-2026-11-20-v2-scope)
 
+*Changed 2026-12-01 (sprint-change-proposal-2026-12-01-personal-accounts): self-service signup now creates only a personal account (§5.29). FR-93, FR-95 and FR-98 to FR-101 hold as written; FR-94 founds a personal account with the fields of FR-118; FR-96's wizard steps are for operator-provisioned Organizations only, and a personal account is guided by FR-120. Creating an Organization of several people is the operator's (FR-2).*
+
 **Description:** An organization finds Shift and starts on its own: create an account, verify the email, create the Organization, and be guided through Hour Bands, Teams, Shift Types and a Rotation, then invite Members. There is no billing, plan or trial. Because this is the first path strangers can use, it carries the product's most explicit security requirements: verification before anything exists, rate limits, no enumeration, and isolation identical to an operator-provisioned Organization. And because SM-5 is this product's proof, onboarding pre-fills nothing — a fast wizard bought with pilot-shaped defaults would trade SM-5 for SM-6 (SM-C3). Realizes UJ-1, UJ-5.
 
 **Functional Requirements:**
@@ -1347,8 +1349,62 @@ A static Croatian page presents the product, *Smjenko*.
 
 **Consequences (testable):**
 - It says what the product does (rotations, swaps, leave, hours, the calendar on the phone, reminders) and who it is for (volunteer fire departments, security companies, any shift work).
-- It offers *Javi se* (a contact address the founder supplies) and a link to sign in. A register link shows only once production signup is open (D-S5).
+- It offers *Javi se* (a contact address the founder supplies) and a link to sign in. A register link shows only once production signup is open (D-S5). *(Changed 2026-12-01: the register link reads* Besplatno za sebe *and opens a personal account (§5.29); beside it* Za tvrtke: javi se*. The footer links the terms and the privacy notice, FR-122.)*
 - It loads nothing from a third party, sets no cookie and runs no tracker (NFR-35).
+
+### 5.29 Personal Accounts (added 2026-12-01, sprint-change-proposal-2026-12-01-personal-accounts)
+
+**Description:** Anyone who works shifts can keep their own schedule in *Smjenko*, alone and free. They sign up, enter their own shift types and turnus from a date, change single days, record their leave and holidays, and get the calendar, *Moj raspored*, the phone feed, reminders and hours. A personal account is an Organization of one person who is its own Admin, so every shipped rule applies unchanged; what changes is what the person sees and what the database lets anyone add. Organizations of several people are set up by the operator; a personal user who wants one is told to get in touch. Realizes UJ-1 for one person; keeps SM-5 (nothing pre-filled).
+
+**Functional Requirements:**
+
+#### FR-117: Signup creates a personal account, and only that
+Self-service signup (FR-93, FR-94) creates a personal account: an Organization of exactly one Member, its Founding Admin.
+
+**Consequences (testable):**
+- No self-service path creates an Organization that is not personal. An Organization of several people is created only by the operator (FR-2), and only the operator turns a personal account into one.
+- Operator-provisioned Organizations keep every capability.
+- It is free for one person: no billing, plan, trial or payment exists (non-goal unchanged).
+
+#### FR-118: A personal account holds one person
+A personal account has one Member and no Team, whatever a client sends.
+
+**Consequences (testable):**
+- Adding a Member or a Team to a personal account is refused by the system, not only absent from the interface; with no second Member and no Team there is no Loan, team Rotation, Swap or floater.
+- Founding a personal account asks the person's name, the timezone (proposed from the device and confirmed), the Leave Year start and their Leave Allowance; no Organization name, address name or type is asked, and nothing is pre-filled.
+
+#### FR-119: A personal account sees a personal app
+The interface of a personal account shows only what concerns the one person's own schedule.
+
+**Consequences (testable):**
+- It shows *Danas*, *Kalendar* (*Moj raspored* only), *Sati*, *Godišnji*, *Moj turnus* and the person's settings (timezone, Leave Year, Hour Bands, Holidays), with the calendar feed and reminders.
+- It shows no Team, colleague, decision queue, people list, manual grid for others, team set-up, change history, Swap, Loan or Leave Request; the person records their own leave directly. A direct link to a hidden screen lands on *Danas*.
+- Where the person would reach for team or organization features, it says *Za tvrtke i organizacije: javi nam se* with the contact address.
+- Emails and reminders to the person name no Organization.
+
+#### FR-120: *Upiši svoj turnus*
+A new personal account is guided to enter its own schedule, then lands on its calendar.
+
+**Consequences (testable):**
+- One page holds the person's Shift Types (several entered at once), their personal Rotation from a date with which step that date is, and single-date changes; each is the shipped write path for that fact (NFR-19).
+- Until a working Shift Type and the personal Rotation exist, *Danas* offers *Upiši svoj turnus*; it can be dismissed.
+- Nothing is pre-filled or suggested (FR-97).
+
+#### FR-121: In a personal account, leave always wins
+A Leave Record over the person's own shift needs no decision.
+
+**Consequences (testable):**
+- Each such shift counts as leave, not as worked hours, is not in the feed and is not reminded, and no Conflict waits for anyone (engine rule R17).
+- It holds equally when the turnus or a single day changes after the leave was recorded.
+- Organizations that are not personal are unchanged (R6.3).
+
+#### FR-122: Terms and privacy before production signup
+A person signing up can read the terms of use and the privacy notice first.
+
+**Consequences (testable):**
+- `/registracija` links both, and the public page's footer links both; production signup does not open without them (D-S5, decision O2).
+- Their texts, including the provider's identification and the data controller, are supplied by the founder and are not stored in the public repository.
+- A personal account is erased on request by the operator, within the time the law sets; self-service deletion is out of scope.
 
 ## 6. Non-Goals
 
@@ -1359,7 +1415,7 @@ A static Croatian page presents the product, *Smjenko*.
 - **This does not become a staffing optimizer.** One Minimum Members number per Team (or the Organization's) warns (changed 2026-11-25, sprint-change-proposal-2026-11-25-pilot-readiness). Floater suggestions (§5.25) only list who is free; they never assign. It never assigns anyone, never blocks a save, and never reads Fire Rank or Team Position, which stay inert (FR-18a) (added 2026-10-10).
 - **This does not become a general permission system.** Two Roles. Not a role builder, not per-resource ACLs. A Founding Admin is an Admin like any other (§5.24).
 - **This does not become a calendar platform.** A Member's feed is read-only and their own (§5.21). No two-way sync, no import from external calendars, no shared or team feeds, no weekly or daily views (added 2026-11-20, sprint-change-proposal-2026-11-20-v2-scope).
-- **This does not become a self-serve commerce product.** Signup creates an Organization and nothing else (§5.24): no billing, plans, trials, payment, marketplace, or onboarding templates. Onboarding pre-fills nothing, because configuration speed bought with pilot-shaped defaults destroys SM-5 (SM-C3) (added 2026-11-20, sprint-change-proposal-2026-11-20-v2-scope).
+- **This does not become a self-serve commerce product.** Signup creates an Organization and nothing else (§5.24): no billing, plans, trials, payment, marketplace, or onboarding templates. *Since 2026-12-01 that Organization is a personal account of one person, free (§5.29); "personal" is a kind of account, not a plan, and nothing is sold.* Onboarding pre-fills nothing, because configuration speed bought with pilot-shaped defaults destroys SM-5 (SM-C3) (added 2026-11-20, sprint-change-proposal-2026-11-20-v2-scope).
 - **A Loan does not become multi-membership.** A Member belongs to at most one Team; a Loan changes who they work with for a date range, as an Exception (§5.23). Loans never cross Organizations (added 2026-11-20, sprint-change-proposal-2026-11-20-v2-scope).
 - **This does not become a fire-department product by accretion.** Any requirement that cannot be expressed as Organization data is a requirement to reject or generalize (DI-8). The one recorded exception is FR-18a, whose fixed lists are descriptive, inert and gated by a setting.
 
@@ -1370,6 +1426,8 @@ A static Croatian page presents the product, *Smjenko*.
 Authentication with Organization and Role resolution · operator-provisioned multi-tenant Organizations with enforced isolation · Organization profile, Organization Type, timezone, locale, Hour Bands, Leave Year, and branding · Members with Roles, status, Team, and Leave Allowance · Admin member list with search, sort, filter · read-only member directory · Teams of any number · configurable Shift Types including midnight-crossing and non-working · band-based day/night hour computation · Rotation Patterns of arbitrary cycle length · Rotation Assignments with Offset and Anchor Date · coverage and rest-gap warnings · schedule projection for any date · Shift Rosters · Shift Type and Roster Overrides with attribution and visible overridden state · monthly Calendar with Team/Member filters, filter reset, leave, conflicts, and uncovered shifts · shift counts and Band Hours per Member and Organization · Excel export of Organization hours · annual leave with allowance, Leave Day cost, and balance · leave/schedule Conflict detection with three explicit resolutions · Member and Admin dashboards · *added 2026-10-10:* installable PWA with offline reading · Member leave requests with Admin approval · email and push notifications · Minimum Members with short-staffed warnings · Member shift swaps with Admin approval · Absence Types, carry-over and half-day records · Admin change history with PDF export · Croatian UI on a fully internationalized architecture · responsive across mobile, tablet, desktop.
 
 **v2** (added 2026-11-20, sprint-change-proposal-2026-11-20-v2-scope), built after or alongside the pilot, in this recommended order: a Member's own read-only Calendar Feed and a printable month (§5.21) · opt-in Shift Reminders of the Member's own shifts (§5.22) · temporary Loans of a Member to another Team (§5.23) · self-service signup with email verification, a Founding Admin, and an onboarding wizard that pre-fills nothing (§5.24). Each is shippable on its own. Production signup opens only on a separate founder decision.
+
+**Personal accounts** (added 2026-12-01, sprint-change-proposal-2026-12-01-personal-accounts), before production (story 20.9): self-service signup creates only a free personal account, an Organization of one person with a personal app and its own turnus; Organizations are created by the operator (§5.29).
 
 **Pilot readiness** (added 2026-11-25, sprint-change-proposal-2026-11-25-pilot-readiness), before production (story 20.9): personal scheduling with a manual grid, personal Rotations, seasons, Job Roles and floater cover (§5.25) · Organization Holidays (§5.26) · Minimum Members per Team (§5.27) · a public product page (§5.28).
 
