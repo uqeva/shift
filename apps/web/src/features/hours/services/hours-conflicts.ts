@@ -1,5 +1,6 @@
 import {
   collisionsOf,
+  leaveWinsKeysOf,
   monthOf,
   unresolvedCollisionsOf,
   type Collision,
@@ -12,7 +13,6 @@ import { readsOrganizationLeave, unknownSnapshotIdsOf } from '@/features/calenda
 import {
   collisionInputOf,
   resolutionsOf,
-  unresolvedOf,
   type LeaveRowsAnswer,
 } from '@/features/conflicts/services/conflicts-queue';
 import { effectiveResolutionsOf } from '@/features/conflicts/services/replacement-effect';
@@ -66,6 +66,13 @@ import {
  * — are handed on by member, so the leave figure's days are the domain's
  * charged leave days (`leaveDaysOfMonth`) over the records *Sati* already
  * read: no second read and no second parse.
+ *
+ * IN A PERSONAL ACCOUNT LEAVE ALWAYS WINS (story 22.4, R17; AD-29). The
+ * collisions are found from the one input (`collisionInputOf`), which says
+ * the account is personal, so the domain marks each one the leave wins: none
+ * is counted, and each one's key joins the leave keys (`leaveWinsKeysOf`), so
+ * its shift leaves the band hours as an accepted one's does. It is no
+ * decision: it is not among the accepted keys, so no leave line names one.
  *
  * NEVER FIGURES WITHOUT THE COUNT. *Sati* waits for the leave and resolution
  * reads: one that failed, is paused offline, or answered a row that cannot be
@@ -141,6 +148,8 @@ export function leaveRecordsIn(records: LeaveRecordsByMember, memberId: string):
 /** What *Sati* takes from the leave rows, parsed once: the unresolved collisions and the records they came from. */
 export interface HoursLeave {
   readonly collisions: readonly Collision[];
+  /** STORY 22.4 (R17): the keys of the collisions a personal account's leave wins; none for an organization. */
+  readonly leaveWins: readonly CollisionResolution[];
   /** The live leave records the viewer reads, by member. */
   readonly leaveRecords: LeaveRecordsByMember;
 }
@@ -201,11 +210,11 @@ export function hoursLeaveOf(
     // THE SAME FUNNEL as the admin's (story 5.5d): a replacement that no
     // longer applies hides nothing, so a member's own *Sati* agrees. Story
     // 21.7: a collision with no team counts too, as in `unresolvedOf`.
+    const collisions = collisionsOf(collisionInputOf(snapshot, records));
+
     return {
-      collisions: unresolvedCollisionsOf(
-        collisionsOf(collisionInputOf(snapshot, records)),
-        effectiveResolutionsOf(snapshot, resolutions),
-      ),
+      collisions: unresolvedCollisionsOf(collisions, effectiveResolutionsOf(snapshot, resolutions)),
+      leaveWins: leaveWinsKeysOf(collisions),
       leaveRecords: byMemberOf(records),
     };
   }
@@ -217,7 +226,14 @@ export function hoursLeaveOf(
 
   if (records === null) throw new RangeError('a leave record row cannot be trusted');
 
-  return { collisions: unresolvedOf(snapshot, records, resolutionRows), leaveRecords: byMemberOf(records) };
+  // `unresolvedOf`'s own derivation, its collisions kept for the keys the leave wins (story 22.4).
+  const collisions = collisionsOf(collisionInputOf(snapshot, records));
+
+  return {
+    collisions: unresolvedCollisionsOf(collisions, resolutionsOf(snapshot, resolutionRows)),
+    leaveWins: leaveWinsKeysOf(collisions),
+    leaveRecords: byMemberOf(records),
+  };
 }
 
 /**
@@ -321,13 +337,14 @@ export function hoursConflictsStateOf(
   }
 
   try {
-    const { collisions, leaveRecords } = hoursLeaveOf(snapshot, answer.data, resolutions.data);
+    const { collisions, leaveWins, leaveRecords } = hoursLeaveOf(snapshot, answer.data, resolutions.data);
     const decided = hoursResolutionsOf(snapshot, resolutions.data);
 
     return {
       kind: HOURS_CONFLICTS_READY,
       collisions,
-      leaveKeys: leaveHoursKeysOf(decided),
+      // STORY 22.4 (R17): a personal account's derived acceptances join the decided keys; an organization has none.
+      leaveKeys: leaveWins.length === 0 ? leaveHoursKeysOf(decided) : [...leaveHoursKeysOf(decided), ...leaveWins],
       acceptedKeys: acceptedUncoveredOf(decided),
       leaveRecords,
     };

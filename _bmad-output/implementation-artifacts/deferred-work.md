@@ -2605,7 +2605,7 @@
 ## Deferred from: story 22.3, Upiši svoj turnus (2026-12-01)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-22-3-upisi-svoj-turnus-the-person-sets-up-their-own-shifts.md`
-  summary: OWNER a later story. `/moj-turnus` and `/moj-turnus/smjene/$id` register only the admin guard (as 22.2 left `/moj-turnus`), so an operator-provisioned organization's admin who types the URL reaches the personal page and can set their own schedule source there (the writes are the member page's, under the same policies). Sending an organization to *Postavke rotacije* changes what an organization sees, which the spec reserves to the human.
+  summary: RESOLVED by 22.4 (2026-12-01) — `/moj-turnus` and `/moj-turnus/smjene/$id` register `requirePersonalTurnus`, which sends an organization's admin to `/postavke-rotacije` (or `/postavke-rotacije/tipovi-smjena/$id`), replacing the entry; a personal account and an unread reader's absence admit. Before: OWNER a later story. `/moj-turnus` and `/moj-turnus/smjene/$id` register only the admin guard (as 22.2 left `/moj-turnus`), so an operator-provisioned organization's admin who types the URL reaches the personal page and can set their own schedule source there (the writes are the member page's, under the same policies). Sending an organization to *Postavke rotacije* changes what an organization sees, which the spec reserves to the human.
   evidence: review 1 of 22.3 (Blind Hunter); `pages/moj-turnus.tsx`, `router.test.ts` pins `requireAdmin`.
 - source_spec: `_bmad-output/implementation-artifacts/spec-22-3-upisi-svoj-turnus-the-person-sets-up-their-own-shifts.md`
   summary: OWNER a later story. *Moj turnus* has no message or retry of its own when the calendar read fails: the turnus card stays on *Turnus se učitava.* and *Pojedinačni dani* answers its unchecked alert; `/moj-turnus` and `/moj-turnus/smjene/$id` are not offline-readable (`lib/offline/readable-paths.ts`), unlike *Postavke rotacije*.
@@ -2613,3 +2613,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-22-3-upisi-svoj-turnus-the-person-sets-up-their-own-shifts.md`
   summary: OWNER a later story (tests). The new hooks (`useShiftTypeBatch`, `useSingleDay`) and `PersonalSetupCard` have no component tests; their rules are the pure services' (tested) and the e2e case drives the happy path, but a refused second row's UI, *Prema turnusu* and the erasure path are not driven.
   evidence: review 1 of 22.3 (Blind Hunter).
+
+## Deferred from: story 22.4, In a personal account, leave always wins (2026-12-01)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-22-4-in-a-personal-account-leave-always-wins.md`
+  summary: OWNER a later story (UX). For a personal account, *Godišnji*'s leave preview now names no conflict, and it does not say that the shifts the leave covers leave the hours. An organization's preview lists each affected shift. A short line ("Smjene u tim danima računaju se kao godišnji.") with the dates might help the person, and its copy belongs in `hr.json`.
+  evidence: review 1 of 22.4 (Blind Hunter); `features/leave/services/leave-conflicts.ts` answers created, cleared and kept all empty for a personal account.

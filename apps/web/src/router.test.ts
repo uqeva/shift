@@ -20,6 +20,7 @@ import {
   adminGuard,
   requireAdmin,
   requireOrganizationAdmin,
+  requirePersonalTurnus,
   requireRotationSettings,
   withholdFromPersonal,
 } from '@/features/navigation/services/admin-guard';
@@ -3009,6 +3010,11 @@ describe('/ljudi decides its content by permission level, and the admin screens 
           expect(registered, `${path} carries a guard of its own rather than requireRotationSettings`).toBe(
             requireRotationSettings,
           );
+        } else if (path === '/moj-turnus' || path === '/moj-turnus/smjene/$id') {
+          // STORY 22.4: the shared admin guard, then an organization sent to *Postavke rotacije*, as one function.
+          expect(registered, `${path} carries a guard of its own rather than requirePersonalTurnus`).toBe(
+            requirePersonalTurnus,
+          );
         } else if (ORGANIZATION_ADMIN_PATHS.includes(path)) {
           // STORY 22.2: the shared admin guard, then the one personal guard, as one registered function.
           expect(registered, `${path} carries a guard of its own rather than requireOrganizationAdmin`).toBe(
@@ -3521,7 +3527,90 @@ describe('a personal account\'s shift types are Moj turnus\'s, at one URL (story
     expect(await run(postavkeRotacijeRoute, {}, undefined)).toBeUndefined();
   });
 
-  it('keeps the personal editor under the shared admin guard', () => {
-    expect((mojTurnusSmjenaRoute.options as { beforeLoad?: unknown }).beforeLoad).toBe(requireAdmin);
+  it('keeps the personal editor under Moj turnus\'s own guard (story 22.4)', () => {
+    expect((mojTurnusSmjenaRoute.options as { beforeLoad?: unknown }).beforeLoad).toBe(requirePersonalTurnus);
+  });
+});
+
+describe('Moj turnus is a personal account\'s: an organization\'s admin goes to Postavke rotacije (story 22.4, the 22.3 deferral)', () => {
+  const ADMIN = (): Promise<MemberRoleOutcome> => Promise.resolve({ ok: true, role: 'admin' });
+  const MEMBER = (): Promise<MemberRoleOutcome> => Promise.resolve({ ok: true, role: 'member_role' });
+  const mode = (answer: AccountMode) => () => Promise.resolve(answer);
+
+  async function run(
+    route: { readonly options: unknown },
+    params: Record<string, string>,
+    answer: AccountMode | undefined,
+    role = ADMIN,
+  ): Promise<unknown> {
+    const beforeLoad = (route.options as { beforeLoad?: (options: unknown) => Promise<unknown> }).beforeLoad;
+
+    if (beforeLoad === undefined) throw new Error('no guard');
+
+    try {
+      await beforeLoad({
+        context: { currentMemberRole: role, ...(answer === undefined ? {} : { currentAccountMode: mode(answer) }) },
+        params,
+        location: { href: '/', search: {} },
+        cause: 'enter',
+      });
+
+      return undefined;
+    } catch (thrown) {
+      return thrown;
+    }
+  }
+
+  it('registers requirePersonalTurnus on both personal routes, by identity', () => {
+    expect((mojTurnusRoute.options as { beforeLoad?: unknown }).beforeLoad).toBe(requirePersonalTurnus);
+    expect((mojTurnusSmjenaRoute.options as { beforeLoad?: unknown }).beforeLoad).toBe(requirePersonalTurnus);
+  });
+
+  it('sends an organization from Moj turnus to Postavke rotacije, replacing the entry', async () => {
+    const thrown = await run(mojTurnusRoute, {}, 'organization');
+
+    expect(isRedirect(thrown)).toBe(true);
+    expect((thrown as { options: { to?: string; replace?: boolean } }).options).toMatchObject({ to: '/postavke-rotacije', replace: true });
+  });
+
+  it('sends an organization from a personal shift type\'s editor to its own, over Postavke rotacije', async () => {
+    const thrown = await run(mojTurnusSmjenaRoute, { id: 'type-1' }, 'organization');
+
+    expect(isRedirect(thrown)).toBe(true);
+    expect((thrown as { options: { to?: string; params?: unknown; replace?: boolean } }).options).toMatchObject({
+      to: '/postavke-rotacije/tipovi-smjena/$id',
+      params: { id: 'type-1' },
+      replace: true,
+    });
+  });
+
+  it('admits a personal account, a mode that cannot be read, and no reader in the context', async () => {
+    expect(await run(mojTurnusRoute, {}, 'personal')).toBeUndefined();
+    // Review 1: an unread organization is `unknown`, never an organization's, so a personal account stays.
+    expect(await run(mojTurnusRoute, {}, 'unknown')).toBeUndefined();
+    expect(await run(mojTurnusSmjenaRoute, { id: 'type-1' }, 'unknown')).toBeUndefined();
+    expect(await run(mojTurnusSmjenaRoute, { id: 'type-1' }, 'personal')).toBeUndefined();
+    expect(await run(mojTurnusRoute, {}, undefined)).toBeUndefined();
+  });
+
+  it('forwards a member to the first destination before the mode is asked', async () => {
+    let asked = 0;
+    const counted = () => {
+      asked += 1;
+
+      return Promise.resolve<AccountMode>('organization');
+    };
+    const beforeLoad = (mojTurnusRoute.options as { beforeLoad?: (options: unknown) => Promise<unknown> }).beforeLoad!;
+    let thrown: unknown;
+
+    try {
+      await beforeLoad({ context: { currentMemberRole: MEMBER, currentAccountMode: counted }, params: {}, location: { href: '/', search: {} }, cause: 'enter' });
+    } catch (caught) {
+      thrown = caught;
+    }
+
+    expect(isRedirect(thrown)).toBe(true);
+    expect((thrown as { options: { to?: string } }).options.to).toBe(DESTINATIONS[0]!.path);
+    expect(asked).toBe(0);
   });
 });

@@ -2,14 +2,14 @@
 title: 'Story 22.3: Upiši svoj turnus — the person sets up their own shifts'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 baseline_commit: '8c0d32de1d10d16085bbedfa6e3ed90792c770b1'
 review_loop_iteration: 1
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-22-context.md'
 ---
 
-Status: in-review (PR #400; built, review 1 patched; CI run 46690790236 failed on founding's landing, fixed for CI, re-run pending). Spec auto-approved on an unattended run; kept over 1600 tokens as one cross-layer goal (one page over three shipped surfaces, its card and its routing). Baseline `origin/main` with 22.2 merged (#399, `8c0d32de`). Touches `hr.json` and the structural pins (hot files): no other story runs from this baseline in parallel. No migration.
+Status: done (PR #400, squash `c27102e6`, merged 2026-12-01 with `CI passed` green on run 46699720273, head `286e586e`). CI run 46690790236 (head `6cb28878`) failed on founding's landing, fixed by `91bbdea5`. Run 46695996693 (head `91bbdea5`) failed on the card's heading level in `signup.spec.ts`, fixed (test only) by `286e586e`. Every job of 46699720273 passed, the four e2e shards and the DB-connecting Vitest job included. Spec auto-approved on an unattended run; kept over 1600 tokens as one cross-layer goal (one page over three shipped surfaces, its card and its routing). Baseline `origin/main` with 22.2 merged (#399, `8c0d32de`). Touches `hr.json` and the structural pins (hot files): no other story runs from this baseline in parallel. No migration.
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
 
@@ -103,13 +103,13 @@ Four weeks: `fourWeeksOf` applies the change (`scheduleChangeAppliedOf`), builds
 
 ## Verification
 
-**Results (2026-12-01, after review 1):** `pnpm typecheck`, `pnpm lint` and `pnpm build` clean. `@shift/web` 7661 tests (219 files), `@shift/domain` 1220 and `@shift/ics` 35 pass. The DB-free root files pass by name: `admin-auth-boundary`, `auth-email`, `email-identity-rename`, `localization-applied` (against the fresh `dist`), `localization-guard`, `feature-boundaries`, `import-cycles`, `e2e-plural`, `e2e-midnight-guard`, `resource-hygiene`, `supabase-scaffold`, `key-hygiene`, `signup-probe`, `self-hosted-stack`, `runtime-parity`, `ci-scripts`, `coolify-deploy`, `notify-reminder`, `email-layout`, `calendar-feed`, `remind` (21 files, 4586 tests). The I/O matrix is covered by `shift-types/services/batch.test.ts` (rows 1–3), `members/services/four-weeks.test.ts` (row 4), `planning/services/single-day.test.ts` (rows 5–6, with *Taj dan već slijedi turnus.*), `onboarding/services/personal-progress.test.ts` (row 7) and `router.test.ts` (row 8, and `requireRotationSettings`). No CSS, token or migration changed. The e2e cases in `signup.spec.ts` (founding lands on `/moj-turnus`; the new 22.3 case, `test.slow()`, on its own signed-up account) are written unrun: CI is their first run. Implemented in the orchestrating session, as 22.1 and 22.2 were, to save usage on an unattended run.
+**Results (2026-12-01, after review 1):** `pnpm typecheck`, `pnpm lint` and `pnpm build` clean. `@shift/web` 7661 tests (219 files), `@shift/domain` 1220 and `@shift/ics` 35 pass. The DB-free root files pass by name: `admin-auth-boundary`, `auth-email`, `email-identity-rename`, `localization-applied` (against the fresh `dist`), `localization-guard`, `feature-boundaries`, `import-cycles`, `e2e-plural`, `e2e-midnight-guard`, `resource-hygiene`, `supabase-scaffold`, `key-hygiene`, `signup-probe`, `self-hosted-stack`, `runtime-parity`, `ci-scripts`, `coolify-deploy`, `notify-reminder`, `email-layout`, `calendar-feed`, `remind` (21 files, 4586 tests). The I/O matrix is covered by `shift-types/services/batch.test.ts` (rows 1–3), `members/services/four-weeks.test.ts` (row 4), `planning/services/single-day.test.ts` (rows 5–6, with *Taj dan već slijedi turnus.*), `onboarding/services/personal-progress.test.ts` (row 7) and `router.test.ts` (row 8, and `requireRotationSettings`). No CSS, token or migration changed. The e2e cases in `signup.spec.ts` (founding lands on `/moj-turnus`; the new 22.3 case, `test.slow()`, on its own signed-up account) were written unrun. CI first ran them on run 46690790236 (failed: landing), then 46695996693 (failed: heading level), and they passed on run 46699720273. Implemented in the orchestrating session, as 22.1 and 22.2 were, to save usage on an unattended run.
 
 **Commands:**
 - `pnpm typecheck && pnpm lint && pnpm build` -- clean.
 - `pnpm --filter @shift/web test`, `pnpm --filter @shift/domain test`, `pnpm --filter @shift/ics test` -- green.
 - `pnpm exec vitest run test/resource-hygiene.test.ts test/supabase-scaffold.test.ts test/localization-applied.test.ts test/feature-boundaries.test.ts test/import-cycles.test.ts test/key-hygiene.test.ts` -- green (DB-free).
-- e2e -- written unrun; CI is its first run.
+- e2e -- written unrun; green in CI on run 46699720273 after the two fixes above.
 
 ## Suggested Review Order
 
@@ -154,6 +154,6 @@ Four weeks: `fourWeeksOf` applies the change (`scheduleChangeAppliedOf`), builds
 
 **Tests**
 
-- The whole path end to end, on its own signed-up account (unrun).
+- The whole path end to end, on its own signed-up account (green in CI, run 46699720273).
   [`signup.spec.ts:253`](../../e2e/tests/auth/signup.spec.ts#L253)
 

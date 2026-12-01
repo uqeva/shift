@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   FIRST_HR_HOLIDAY_YEAR,
   PERSONAL_ASSIGNMENT_SHIFT,
-  SCHEDULE_SOURCE_MANUAL,
   SCHEDULE_SOURCE_PERSONAL,
   atWorkShiftsOf,
   collisionsOf,
@@ -22,7 +21,6 @@ import {
   type HolidayCountry,
   type HolidayRule,
   type MemberHoursInput,
-  type PersonalAssignment,
   type RosterMember,
   type RosterOverride,
   type ScheduleInputs,
@@ -38,10 +36,8 @@ import {
   derivedFiguresOf,
   digestOf,
   leaveRecordsOf,
-  membersOf,
+  plannedMembersOf,
   shared,
-  workingOf,
-  type Fixture,
   type HolidayLists,
   type Organization,
 } from './derivation.js';
@@ -53,35 +49,6 @@ import {
  * sources included.
  */
 
-/**
- * {@link membersOf} with every way a member's day is decided (R15.3): the
- * member on no team works the first working type on three dates (an
- * assignment, no team), the first team's member 1 is on a personal rotation
- * from 2026-03-16, and the third team's member 1 is manual only from
- * 2026-04-01.
- */
-function plannedMembersOf(fixture: Fixture): readonly RosterMember[] {
-  const [first] = workingOf(fixture);
-  const [a, , c] = fixture.teams;
-  const { patternId, offsetStepId } = fixture.assignments[0]!;
-  const rotation: ScheduleVersion = { effectiveFrom: '2026-03-16', source: SCHEDULE_SOURCE_PERSONAL, patternId, offsetStepId };
-  const manual: ScheduleVersion = { effectiveFrom: '2026-04-01', source: SCHEDULE_SOURCE_MANUAL, patternId: null, offsetStepId: null };
-  return membersOf(fixture).map((member): RosterMember => {
-    if (member.id === 'teamless') {
-      const assignments: PersonalAssignment[] = ['2026-03-02', '2026-03-21', '2026-04-04'].map((date) => ({
-        id: `teamless-${date}`,
-        date,
-        kind: PERSONAL_ASSIGNMENT_SHIFT,
-        shiftTypeId: first!,
-        teamId: null,
-      }));
-      return { ...member, personalAssignments: assignments };
-    }
-    if (member.id === `${a!.id}-1`) return { ...member, scheduleVersions: [rotation] };
-    if (member.id === `${c!.id}-1`) return { ...member, scheduleVersions: [manual] };
-    return member;
-  });
-}
 
 /** {@link derivedFiguresOf}, plus every team's every staffed shift (R14.6's groups) on each date. */
 function guardedFiguresOf(organization: Organization) {

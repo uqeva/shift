@@ -126,7 +126,8 @@ export function calendarMarksOf(
 
   return {
     collisions: unresolvedOf(snapshot, records, resolutionRows),
-    uncovered: acceptedUncoveredOf(resolutionsOf(snapshot, resolutionRows)),
+    // STORY 22.4 (R17): a personal account decides nothing, so no shift of it is marked uncovered.
+    uncovered: snapshot.personal === true ? [] : acceptedUncoveredOf(resolutionsOf(snapshot, resolutionRows)),
     leave,
     staffingLeave: staffingAppliesOf(snapshot) ? records : null,
   };

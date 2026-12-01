@@ -364,6 +364,11 @@ export function swapRowsOf(snapshot: CalendarSnapshot, swapRows: readonly unknow
  * the one recipe (`snapshotScheduleInputOf`, which the staffing rule's
  * `staffingInputOf` spreads too) — they do not depend on whose input it is —
  * and every live record.
+ *
+ * STORY 22.4 (R17, AD-29): a personal account's input says so (the snapshot's
+ * one fact, `personal`), so the domain marks each of its collisions as one the
+ * leave wins and every unresolved list, count, mark and erasure built on this
+ * input drops it. An organization's input carries no such key (Q32).
  */
 export function collisionInputOf(
   snapshot: CalendarSnapshot,
@@ -373,6 +378,7 @@ export function collisionInputOf(
   return {
     ...snapshotScheduleInputOf(snapshot),
     leaveRecords: records.map(({ id, memberId, from, to }) => ({ id, memberId, from, to })),
+    ...(snapshot.personal === true ? { personal: true } : {}),
   };
 }
 

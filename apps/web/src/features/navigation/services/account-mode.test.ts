@@ -5,6 +5,7 @@ import {
   ACCOUNT_MODE_UNAVAILABLE,
   ACCOUNT_ORGANIZATION,
   ACCOUNT_PERSONAL,
+  ACCOUNT_UNKNOWN,
   accountModeOf,
   cachedAccountMode,
   type AccountModeCache,
@@ -40,8 +41,9 @@ describe('the personal mode is one fact (story 22.2, AD-29)', () => {
     expect(accountModeOf(outcome(true))).toBe(ACCOUNT_PERSONAL);
     expect(accountModeOf(outcome(false))).toBe(ACCOUNT_ORGANIZATION);
     expect(accountModeOf(outcome(undefined))).toBe(ACCOUNT_ORGANIZATION);
-    expect(accountModeOf(FAILED)).toBe(ACCOUNT_ORGANIZATION);
-    expect(accountModeOf(undefined)).toBe(ACCOUNT_ORGANIZATION);
+    // Story 22.4: no answer, or a failed one, is unknown, which every guard admits.
+    expect(accountModeOf(FAILED)).toBe(ACCOUNT_UNKNOWN);
+    expect(accountModeOf(undefined)).toBe(ACCOUNT_UNKNOWN);
   });
 });
 
@@ -67,7 +69,7 @@ describe('the guard reads the mode through the one cache entry', () => {
 
       expect(await cachedAccountMode(cacheOf(FAILED), read, () => true)()).toBe(ACCOUNT_PERSONAL);
       expect(read).toHaveBeenCalledTimes(1);
-      expect(await cachedAccountMode(cacheOf(undefined), () => Promise.resolve(FAILED), () => true)()).toBe(ACCOUNT_ORGANIZATION);
+      expect(await cachedAccountMode(cacheOf(undefined), () => Promise.resolve(FAILED), () => true)()).toBe(ACCOUNT_UNKNOWN);
       expect(noted).toHaveBeenCalledWith(ACCOUNT_MODE_UNAVAILABLE, 'ORGANIZATION_UNAVAILABLE');
     } finally {
       noted.mockRestore();
@@ -80,18 +82,18 @@ describe('the guard reads the mode through the one cache entry', () => {
 
     expect(await cachedAccountMode(offline, read, () => false)()).toBe(ACCOUNT_PERSONAL);
     expect(offline.fetchQuery).not.toHaveBeenCalled();
-    expect(await cachedAccountMode(cacheOf(undefined), read, () => false)()).toBe(ACCOUNT_ORGANIZATION);
+    expect(await cachedAccountMode(cacheOf(undefined), read, () => false)()).toBe(ACCOUNT_UNKNOWN);
     expect(read).not.toHaveBeenCalled();
   });
 
-  it('admits (an organization) and logs when the read rejects: the guard is navigation, not the control', async () => {
+  it('admits (unknown, story 22.4) and logs when the read rejects: the guard is navigation, not the control', async () => {
     const noted = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     try {
       const failing = cacheOf(undefined, () => Promise.reject(new Error('down')));
 
       expect(await cachedAccountMode(failing, () => Promise.reject(new Error('down')), () => true)()).toBe(
-        ACCOUNT_ORGANIZATION,
+        ACCOUNT_UNKNOWN,
       );
       expect(noted).toHaveBeenCalledWith(ACCOUNT_MODE_UNAVAILABLE, expect.any(Error));
     } finally {

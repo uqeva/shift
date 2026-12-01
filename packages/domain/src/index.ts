@@ -37,6 +37,7 @@ export {
   collisionsOf,
   erasedCollisionsOf,
   leaveRecordsFrom,
+  leaveWinsKeysOf,
   unresolvedCollisionsOf,
   type Collision,
   type CollisionInput,

@@ -211,6 +211,19 @@ describe('the new conflicts a save makes over leave (21.4 gate; story 21.7: ever
     ]);
   });
 
+  it('says no new-conflict line in a personal account: the leave wins the shift at once (story 22.4, R17.2)', () => {
+    const personal: CalendarSnapshot = { ...plain, personal: true };
+    const cells = ['2026-10-10', '2026-10-11', '2026-10-15'].map((date) => ({ memberId: IVA, date }));
+    const preview = previewOf(personal, drafted(personal, cells, DAN_VALUE), LEAVE);
+    const records = organizationLeaveRecordsOf(LEAVE, personal.members.map((member) => member.id)) ?? [];
+    const draft = drafted(personal, cells, DAN_VALUE);
+
+    expect(preview.members[0]?.newConflicts).toEqual([]);
+    expect(newConflictsOf(personal, draftAppliedOf(personal, draft), IVA, { from: '2026-10-10', to: '2026-10-15' }, records)).toEqual([]);
+    // The organization's same save says both (the case above).
+    expect(previewOf(plain, drafted(plain, cells, DAN_VALUE), LEAVE).members[0]?.newConflicts).toHaveLength(2);
+  });
+
   it('says no new-conflict line while the leave is not known', () => {
     const preview = previewOf(plain, drafted(plain, [{ memberId: IVA, date: '2026-10-10' }], DAN_VALUE), null);
 
