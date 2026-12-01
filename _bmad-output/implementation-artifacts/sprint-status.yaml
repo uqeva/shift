@@ -787,7 +787,7 @@ development_status:
   epic-22: in-progress  # personal accounts; then 20.9 production
   22-1-signing-up-makes-a-personal-account: done  # PR #398, squash de6e0626, CI green (run 46653614885); migration 0086; AD-29, AD-23 amended; security pass in review 1
   22-2-a-personal-account-sees-only-its-own-app: done  # PR #399, squash 8c0d32de, CI green (run 46676664964); first run 46666352758 failed (notify-boundary footer pin, e2e timeout), fixed by 8d0a5038; migration 0087; AD-29 amended
-  22-3-upiši-svoj-turnus-the-person-sets-up-their-own-shifts: review  # built, CI pending; feat/22-3-moj-turnus, no PR yet; no migration; AD-24 amended; review 1 patched
+  22-3-upiši-svoj-turnus-the-person-sets-up-their-own-shifts: review  # built, CI pending; PR #400 (run 46690790236 failed: founding landed on Danas, fixed); no migration; AD-24 amended; review 1 patched
   22-4-in-a-personal-account-leave-always-wins: backlog  # after 22.1; engine rule R17, AD-19 parity
   22-5-the-public-page-offers-besplatno-za-sebe-and-the-terms-and-p: backlog  # after 22.1; O2 (epic 19 A4); publishing waits: founder's legal texts (P-8)
   22-6-production-signup-is-ready-to-open: backlog  # after 22.1-22.5; D-S5 review (epic 19 A3) + D6; then 20.9

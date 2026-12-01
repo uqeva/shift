@@ -44,8 +44,8 @@ type CreateFailureKey = NonNullable<ReturnType<typeof createFailureMessageKey>> 
  * The answers: `ORGANIZATION_CREATED` and `ORGANIZATION_NOT_CREATABLE` both
  * refresh the session (retried once) and then do what `afterCreateOf` says
  * (review of 19.3): a claimed session goes to the return target the app's
- * guard carried (D7) or *Danas* (story 22.1, AD-24 as amended; `/moj-turnus`
- * once 22.3 ships); a claimless username identity is signed out on
+ * guard carried (D7), else *Moj turnus* after a founding (story 22.3, AD-24 as
+ * amended) or *Danas* for an account that already had its row; a claimless username identity is signed out on
  * the device; a session still without a claim stays here with a neutral
  * notice, never an error screen and never a silent bounce. After a creation
  * the notice never says it was not created, and a second press only routes.
@@ -93,13 +93,17 @@ export function useCreateOrganization(povratak: string | undefined) {
       const next = afterCreateOf(code, await refreshedDestination(supabaseClient().auth));
 
       if (next.kind === AFTER_NAVIGATE) {
-        // STORY 22.1 (AD-24 as amended): a personal account never sees steps
-        // 2-7, so with no return target, to *Danas* (`/moj-turnus` once 22.3
-        // ships); a carried target still wins (D7). A return target the
-        // validator refuses counts as none (review 1 of 19.4).
+        // STORY 22.3 (AD-24 as amended): `create_organization` founds a
+        // personal account only (22.1), so a founding with no return target
+        // lands on *Moj turnus*, decided from the answer, never from a read of
+        // the account's kind that may not be there yet. An account that
+        // already had its row (`ORGANIZATION_NOT_CREATABLE`) may be an
+        // organization's: *Danas*, as before. A carried target still wins
+        // (D7); one the validator refuses counts as none (review 1 of 19.4).
         const target = returnTargetOf(povratak, knownPathOf(router));
-        if (target === SIGNED_IN_HOME) await navigate({ to: '/danas', replace: true });
-        else await navigate({ href: target, replace: true });
+        if (target !== SIGNED_IN_HOME) await navigate({ href: target, replace: true });
+        else if (code === ORGANIZATION_CREATED) await navigate({ to: '/moj-turnus', replace: true });
+        else await navigate({ to: '/danas', replace: true });
 
         return;
       }
