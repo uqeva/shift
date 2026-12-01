@@ -60,6 +60,20 @@ test('Registracija refuses a malformed address and a short password on the page,
   await page.goto('/registracija');
   await expect(loginPage.heading(hr.signup.heading)).toBeVisible();
   await expect(loginPage.memberCallout).toBeVisible();
+  // Story 22.5 (UX-DR89, O2): the sentence under the form links the public
+  // page's terms and privacy notice (VITE_LEGAL_BASE_URL, a placeholder
+  // here), each in a new tab with no opener.
+  const legal = loginPage.signupLegal;
+  await expect(legal).toContainText(hr.signup.legal.accept);
+  for (const [label, path] of [
+    [hr.signup.legal.terms, '/uvjeti-koristenja'],
+    [hr.signup.legal.privacy, '/privatnost'],
+  ] as const) {
+    const link = legal.getByRole('link', { name: `${label} ${hr.signup.legal.newTab}` });
+    await expect(link).toHaveAttribute('href', `https://example.invalid${path}`);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  }
 
   await loginPage.signupEmailInput.fill('ana.example.com');
   await loginPage.signupPasswordInput.fill('kratko');

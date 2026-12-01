@@ -4,10 +4,10 @@
  *   node build.ts                 placeholders (`example.invalid`) for any input not set
  *   node build.ts --production    refuses a missing, invalid or placeholder input
  *
- * Four build inputs, none committed (the repository is public):
+ * The build inputs, none committed (the repository is public):
  *   - `LANDING_APP_URL`        the *Prijava* link, the app's origin;
  *   - `LANDING_CONTACT_EMAIL`  *Javi se*, shown as text and as a `mailto:`;
- *   - `LANDING_SIGNUP_URL`     *Registriraj se*, drawn only when set (D-S5;
+ *   - `LANDING_SIGNUP_URL`     the two doors (story 22.5), drawn only when set (D-S5;
  *                              unset by default, in production too);
  *   - `LANDING_CANONICAL_URL`  story 21.28: the page's own public origin (the
  *                              apex), a bare origin whose host is not `www.`:
@@ -18,7 +18,21 @@
  *                              production page. Unset, empty, `0` or `false`,
  *                              the page says `noindex, nofollow`, so a staging
  *                              page (or a forgotten flag) never reaches search:
- *                              the safe failure is a page search does not show.
+ *                              the safe failure is a page search does not show;
+ *   - `LANDING_TERMS_FILE`     story 22.5: the founder's terms of use, a path
+ *                              to Croatian Markdown (absolute, or relative to
+ *                              where pnpm was run), rendered by `markdown.ts`
+ *                              into `/uvjeti-koristenja`;
+ *   - `LANDING_PRIVACY_FILE`   story 22.5: the privacy notice, the same way,
+ *                              into `/privatnost`;
+ *   - `LANDING_PROVIDER_LINE`  story 22.5: the footer's provider
+ *                              identification, one line of plain text.
+ *
+ * Story 22.5: the three legal inputs name the provider, so they are never
+ * committed. A plain build uses the committed placeholders (`legal/*.md`, and
+ * a placeholder line), each carrying `LEGAL_PLACEHOLDER_MARK`; a production
+ * build refuses a missing, unreadable, empty or malformed text, one carrying
+ * the mark, and one inside this repository (where it could be committed).
  *
  * A URL is `https:`, or plain `http:` to a loopback host outside production,
  * with no user name or password. An address is `local@domain.tld` (no `%`, no
@@ -35,7 +49,8 @@
  * sibling directory and swapped into place, so a refused or failed build
  * leaves `outDir` as it was.
  *
- * The output: `index.html` and `404.html`, the stylesheet and both Outfit
+ * The output: `index.html`, `404.html` and (story 22.5) the two legal pages
+ * `uvjeti-koristenja.html` and `privatnost.html`, the stylesheet and both Outfit
  * subsets under `/assets/` with a content hash in their names (served
  * immutable), the three icons copied byte-identical from `apps/web/public`,
  * and (story 21.28) `og-image.png` copied from `src/`, `robots.txt`,
@@ -45,11 +60,17 @@
  * No dependency: Node's own `fs`, `path` and `crypto`.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { escapeHtml, MarkdownError, renderLegalMarkdown, type LegalDocument } from './markdown.ts';
+
+export { escapeHtml };
+
 const here = dirname(fileURLToPath(import.meta.url));
+/** Resolved through symlinks, as a legal text's path is, so the in-repository check compares like with like. */
+const REPO_ROOT = realpathSync(resolve(here, '..', '..'));
 
 export const PLACEHOLDER_HOST = 'example.invalid';
 export const PLACEHOLDERS = {
@@ -71,6 +92,31 @@ export const OG_IMAGE = 'og-image.png';
 export const OG_IMAGE_ALT = 'Smjenko: znak i natpis Raspored smjena, turnus i zamjene na jednom mjestu';
 /** Written into the build, moved out of the web root by the image. */
 export const REDIRECT_FILE = join('_server', 'www-redirect.conf');
+
+/**
+ * Story 22.5: what marks a committed placeholder (the two `legal/*.md` texts
+ * and the provider line of a plain build). Case-blind; a production build
+ * refuses any legal input that carries it.
+ */
+export const LEGAL_PLACEHOLDER_MARK = 'Privremeni tekst, nije za objavu';
+export const PROVIDER_PLACEHOLDER = `Pružatelj usluge: ${LEGAL_PLACEHOLDER_MARK.toLowerCase()}.`;
+/** The longest provider line: one line of the footer, not a text. */
+export const MAX_PROVIDER_LINE = 400;
+export const LEGAL_DIR = join(here, 'legal');
+
+/** Story 22.5: the two legal pages, each from its input, served at `/<slug>`. */
+export const LEGAL_PAGES = [
+  { input: 'LANDING_TERMS_FILE', slug: 'uvjeti-koristenja', placeholder: 'uvjeti-koristenja.placeholder.md' },
+  { input: 'LANDING_PRIVACY_FILE', slug: 'privatnost', placeholder: 'privatnost.placeholder.md' },
+] as const;
+export type LegalSlug = (typeof LEGAL_PAGES)[number]['slug'];
+
+export interface LegalText {
+  /** Where it was read from: the input's file, or the committed placeholder. */
+  readonly source: string;
+  readonly placeholder: boolean;
+  readonly document: LegalDocument;
+}
 
 /** The two Outfit subsets the app ships (`@fontsource-variable/outfit` 5.3.0). */
 export const FONT_FILES = ['outfit-latin-wght-normal.woff2', 'outfit-latin-ext-wght-normal.woff2'] as const;
@@ -112,6 +158,8 @@ export interface LandingInputs {
   readonly canonicalUrl: string;
   /** Story 21.28: `index, follow` only when `LANDING_INDEXABLE` says so. */
   readonly indexable?: boolean;
+  /** Story 22.5: the footer's provider identification (plain text, escaped where it lands). */
+  readonly providerLine?: string;
 }
 
 export interface BuildOptions {
@@ -130,6 +178,8 @@ export interface BuildOptions {
 export interface BuildResult {
   readonly outDir: string;
   readonly inputs: LandingInputs;
+  /** Story 22.5: the two legal texts the pages were rendered from. */
+  readonly legal: Readonly<Record<LegalSlug, LegalText>>;
   readonly stylesheet: string;
   readonly fonts: readonly string[];
 }
@@ -230,6 +280,75 @@ export function readIndexable(env: BuildOptions['env']): boolean {
   throw new LandingInputError('LANDING_INDEXABLE', 'must be 1, true, 0, false or unset');
 }
 
+const carriesMark = (text: string): boolean => text.toLowerCase().includes(LEGAL_PLACEHOLDER_MARK.toLowerCase());
+
+/**
+ * Story 22.5: `LANDING_PROVIDER_LINE`, one line of plain text. A plain build
+ * without it uses `PROVIDER_PLACEHOLDER`; production refuses it missing or
+ * carrying the placeholder mark.
+ */
+export function readProviderLine(env: BuildOptions['env'], production: boolean): string {
+  const raw = valueOf(env, 'LANDING_PROVIDER_LINE');
+  if (raw === null) {
+    if (production) throw new LandingInputError('LANDING_PROVIDER_LINE', 'is missing, required in production');
+    return PROVIDER_PLACEHOLDER;
+  }
+  // Control characters (a pasted newline or tab included) never reach the page.
+  if (/[\p{Cc}\u2028\u2029]/u.test(raw)) {
+    throw new LandingInputError('LANDING_PROVIDER_LINE', 'must be one line of text, with no control character');
+  }
+  if (raw.length > MAX_PROVIDER_LINE) {
+    throw new LandingInputError('LANDING_PROVIDER_LINE', `is longer than ${String(MAX_PROVIDER_LINE)} characters`);
+  }
+  if (production && carriesMark(raw)) {
+    throw new LandingInputError('LANDING_PROVIDER_LINE', 'is the placeholder, refused in production');
+  }
+  return raw;
+}
+
+/**
+ * Story 22.5: one legal text. The input names a Markdown file (absolute, or
+ * relative to `INIT_CWD`, the directory pnpm was run from, else the process's
+ * own). A plain build without it reads the committed placeholder. Production
+ * refuses it missing, unreadable, inside this repository, empty, carrying the
+ * placeholder mark or malformed; every refusal names the input.
+ */
+export function readLegalText(
+  env: BuildOptions['env'],
+  page: (typeof LEGAL_PAGES)[number],
+  production: boolean,
+): LegalText {
+  const raw = valueOf(env, page.input);
+  if (raw === null && production) throw new LandingInputError(page.input, 'is missing, required in production');
+  const path = raw === null ? join(LEGAL_DIR, page.placeholder) : resolve(valueOf(env, 'INIT_CWD') ?? process.cwd(), raw);
+  let text: string;
+  let real: string;
+  try {
+    real = realpathSync(path);
+    text = readFileSync(real, 'utf8');
+  } catch {
+    throw new LandingInputError(page.input, 'is not a readable file');
+  }
+  if (production && (real === REPO_ROOT || real.startsWith(`${REPO_ROOT}${sep}`))) {
+    throw new LandingInputError(page.input, 'is inside the repository; keep the text outside it, so it is never committed');
+  }
+  if (text.trim() === '') throw new LandingInputError(page.input, 'is empty');
+  const placeholder = raw === null || carriesMark(text);
+  if (production && placeholder) throw new LandingInputError(page.input, 'is the placeholder, refused in production');
+  // Review of 22.5: a `[datum]` left in the text is an unfilled blank, not a link.
+  const blank = production ? /\[[^\]\n]*\](?!\()/.exec(text) : null;
+  if (blank !== null) {
+    const line = text.slice(0, blank.index).split('\n').length;
+    throw new LandingInputError(page.input, `line ${String(line)}: ${blank[0]} is a blank to fill in before publishing`);
+  }
+  try {
+    return { source: real, placeholder, document: renderLegalMarkdown(text) };
+  } catch (error) {
+    if (error instanceof MarkdownError) throw new LandingInputError(page.input, error.message);
+    throw error;
+  }
+}
+
 /** Reads and checks the inputs. Throws a `LandingInputError` naming the input. */
 export function readInputs(env: BuildOptions['env'], production: boolean, allow: readonly string[] = []): LandingInputs {
   const app = valueOf(env, 'LANDING_APP_URL');
@@ -251,16 +370,9 @@ export function readInputs(env: BuildOptions['env'], production: boolean, allow:
       }
       return checkCanonical('LANDING_CANONICAL_URL', canonical ?? PLACEHOLDERS.LANDING_CANONICAL_URL, production, allow);
     })(),
+    // Story 22.5: after the URLs and the address, so their refusals come first.
+    providerLine: readProviderLine(env, production),
   };
-}
-
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 function hashed(name: string, bytes: Buffer): string {
@@ -355,11 +467,27 @@ export function wwwRedirect(inputs: LandingInputs): string {
 }
 
 const SIGNUP_BLOCK = /<!-- signup -->([\s\S]*?)<!-- \/signup -->/g;
+/** Story 22.5: drawn only while signup is closed (today's *Javi se*), the signup block's other half. */
+const NOSIGNUP_BLOCK = /<!-- nosignup -->([\s\S]*?)<!-- \/nosignup -->/g;
 
-/** Fills one page's placeholders. Every `{{…}}` must be filled; an unknown one is a build error. */
-export function renderPage(template: string, inputs: LandingInputs, assets: { stylesheet: string; font: string }): string {
-  const withSignup = template.replace(SIGNUP_BLOCK, (_, block: string) => (inputs.signupUrl === null ? '' : block));
+/**
+ * Fills one page's placeholders. Every `{{…}}` must be filled; an unknown one
+ * is a build error. `legal` (story 22.5) fills a legal page's title and body:
+ * the body is `markdown.ts`'s output, already escaped, so it is the one value
+ * written as it is.
+ */
+export function renderPage(
+  template: string,
+  inputs: LandingInputs,
+  assets: { stylesheet: string; font: string },
+  legal?: LegalDocument,
+): string {
+  const withSignup = template
+    .replace(SIGNUP_BLOCK, (_, block: string) => (inputs.signupUrl === null ? '' : block))
+    .replace(NOSIGNUP_BLOCK, (_, block: string) => (inputs.signupUrl === null ? block : ''));
   const values: Record<string, string> = {
+    PROVIDER_LINE: escapeHtml(inputs.providerLine ?? PROVIDER_PLACEHOLDER),
+    ...(legal === undefined ? {} : { LEGAL_TITLE: escapeHtml(legal.title), LEGAL_BODY: legal.html }),
     APP_URL: escapeHtml(inputs.appUrl),
     CONTACT_EMAIL: escapeHtml(inputs.contactEmail),
     MAILTO: escapeHtml(`mailto:${inputs.contactEmail}`),
@@ -380,8 +508,6 @@ export function renderPage(template: string, inputs: LandingInputs, assets: { st
     return value;
   });
 }
-
-const REPO_ROOT = resolve(here, '..', '..');
 
 /**
  * The output directory must be a build output: never the filesystem root, the
@@ -413,6 +539,10 @@ export function buildLanding({
 }: BuildOptions): BuildResult {
   // 1. Every input, and the output directory, checked before anything is written.
   const inputs = readInputs(env, production, allowReservedHosts.map((host) => host.toLowerCase().replace(/\.$/, '')));
+  const legal = Object.fromEntries(LEGAL_PAGES.map((page) => [page.slug, readLegalText(env, page, production)])) as Record<
+    LegalSlug,
+    LegalText
+  >;
   const target = checkOutDir(outDir);
   const icons = ICON_FILES.map((icon) => ({ icon, bytes: readFileSync(join(WEB_PUBLIC, icon)) }));
   const ogImage = readFileSync(join(SOURCE_DIR, OG_IMAGE));
@@ -440,6 +570,11 @@ export function buildLanding({
     page,
     html: renderPage(readFileSync(join(SOURCE_DIR, page), 'utf8'), inputs, assets),
   }));
+  // Story 22.5: each legal page is `legal.html` around its rendered text.
+  const legalTemplate = readFileSync(join(SOURCE_DIR, 'legal.html'), 'utf8');
+  for (const { slug } of LEGAL_PAGES) {
+    pages.push({ page: `${slug}.html`, html: renderPage(legalTemplate, inputs, assets, legal[slug].document) });
+  }
 
   // 4. Written only now, into a sibling directory, then swapped into place: a
   //    build that fails while writing leaves the previous output untouched.
@@ -463,7 +598,7 @@ export function buildLanding({
     throw error;
   }
 
-  return { outDir: target, inputs, stylesheet, fonts: fonts.map((font) => font.name) };
+  return { outDir: target, inputs, legal, stylesheet, fonts: fonts.map((font) => font.name) };
 }
 
 const invokedDirectly = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1];
@@ -472,7 +607,10 @@ if (invokedDirectly) {
   try {
     const result = buildLanding({ env: process.env, production });
     const signup = result.inputs.signupUrl === null ? 'closed' : 'open';
-    const placeholders = result.inputs.contactEmail.endsWith(`@${PLACEHOLDER_HOST}`) ? ' (placeholders)' : '';
+    const placeholders =
+      result.inputs.contactEmail.endsWith(`@${PLACEHOLDER_HOST}`) || Object.values(result.legal).some((text) => text.placeholder)
+        ? ' (placeholders)'
+        : '';
     process.stdout.write(
       `landing: built ${basename(result.outDir)}/${placeholders}, signup ${signup}, ${production ? 'production' : 'plain'} build\n`,
     );

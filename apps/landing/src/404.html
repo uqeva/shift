@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
   STORY 21.21 (AD-28). The answer to any path the image does not hold, with
-  status 404 (no SPA fallback). The same rules as index.html.
+  status 404 (no SPA fallback). The same rules as index.html, and (story
+  22.5) the same footer.
 -->
 <html lang="hr">
   <head>
@@ -57,6 +58,11 @@
         Ova stranica ne postavlja kolačiće, nema analitiku ni alate za praćenje i ne učitava ništa s tuđih
         poslužitelja. Adresu e-pošte s kojom nam pišete koristimo samo da vam odgovorimo.
       </p>
+      <nav class="footer-nav" aria-label="Pravne informacije">
+        <a href="/uvjeti-koristenja">Uvjeti korištenja</a>
+        <a href="/privatnost">Privatnost</a>
+      </nav>
+      <p class="provider">{{PROVIDER_LINE}}</p>
       <p>© Smjenko</p>
     </footer>
   </body>

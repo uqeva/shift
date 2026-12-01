@@ -3545,6 +3545,14 @@ const SANCTIONED_SCREEN_KEYS = [
   'signup.member.body',
   // STORY 22.1 (UX-DR86): signup is personal; the way for companies.
   'signup.business',
+  // STORY 22.5 (UX-DR89, O2): the sentence under the form, its two links and
+  // the new tab told to a screen reader.
+  'signup.legal.accept',
+  'signup.legal.terms',
+  'signup.legal.privacyLead',
+  'signup.legal.privacy',
+  'signup.legal.end',
+  'signup.legal.newTab',
   // STORY 22.2 (AD-29, UX-DR87): a personal account's own words: its two
   // destinations, *Moj turnus*'s lede, *Postavke*'s, the empty day and month
   // with no team, Danas's and the duty's lines with no team, the printed

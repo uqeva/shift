@@ -76,6 +76,16 @@ inputs:
       which refuses production without a real one. Empty: the line is text.
     required: false
     default: ''
+  legal-base-url:
+    description: >-
+      Story 22.5 (AD-28 as amended, O2): VITE_LEGAL_BASE_URL for this build,
+      the public page's origin that /registracija links the terms of use and
+      the privacy notice under, passed ONLY from the same
+      vars.VITE_LEGAL_BASE_URL the calling job's Check configuration step
+      hands require-config.mjs, which refuses an open signup door without a
+      valid one. Empty: the sentence is text.
+    required: false
+    default: ''
   signup-enabled:
     description: >-
       Story 19.2 (AD-21's third switch): VITE_SIGNUP_ENABLED for this build,
@@ -149,9 +159,17 @@ runs:
         VITE_VAPID_PUBLIC_KEY: ${{ inputs.vapid-public-key }}
         VITE_SIGNUP_ENABLED: ${{ inputs.signup-enabled }}
         VITE_CONTACT_EMAIL: ${{ inputs.contact-email }}
+        VITE_LEGAL_BASE_URL: ${{ inputs.legal-base-url }}
       run: |
         if [ "$ENVIRONMENT" = production ] && [ -n "$VITE_SIGNUP_ENABLED" ] && [ "$VITE_SIGNUP_ENABLED" != false ]; then
           echo "::error title=Refused variable::VITE_SIGNUP_ENABLED is set for production (AD-21)"
+          exit 1
+        fi
+        # Story 22.5 (O2): an open door always links the terms and the privacy
+        # notice; require-config.mjs has refused this already, and the build
+        # refuses it again whatever a caller passes.
+        if [ -n "$VITE_SIGNUP_ENABLED" ] && [ "$VITE_SIGNUP_ENABLED" != false ] && [ -z "$VITE_LEGAL_BASE_URL" ]; then
+          echo "::error title=Refused variable::VITE_SIGNUP_ENABLED is set without VITE_LEGAL_BASE_URL (AD-28, O2)"
           exit 1
         fi
         # Fail closed (19.2's security review): production's bundle is built

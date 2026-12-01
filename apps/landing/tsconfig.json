@@ -11,6 +11,6 @@
     "sourceMap": false,
     "allowImportingTsExtensions": true
   },
-  "//": "Type-checks the build script, the Chromium check, the Open Graph image renderer and its Playwright config. Node runs `build.ts` directly (type stripping), so nothing is emitted.",
-  "include": ["build.ts", "check/**/*.ts", "og/**/*.ts", "playwright.config.ts"]
+  "//": "Type-checks the build script and its Markdown renderer (story 22.5), the Chromium check, the Open Graph image renderer and its Playwright config. Node runs `build.ts` directly (type stripping), so nothing is emitted.",
+  "include": ["build.ts", "markdown.ts", "check/**/*.ts", "og/**/*.ts", "playwright.config.ts"]
 }

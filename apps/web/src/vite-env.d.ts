@@ -30,6 +30,14 @@ interface ImportMetaEnv {
    * the line is plain text.
    */
   readonly VITE_CONTACT_EMAIL?: string;
+  /**
+   * Story 22.5 (AD-28 as amended, O2): the public page's canonical origin,
+   * which serves `/uvjeti-koristenja` and `/privatnost`, linked under the
+   * signup form. Never committed; `require-config.mjs` refuses
+   * `VITE_SIGNUP_ENABLED` for any environment without a valid one. Unset, the
+   * sentence is plain text.
+   */
+  readonly VITE_LEGAL_BASE_URL?: string;
 }
 
 interface ImportMeta {

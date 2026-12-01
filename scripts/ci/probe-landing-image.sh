@@ -133,6 +133,7 @@ expect() {
 
 page_marker='<h1 id="naslov">Raspored smjena'
 missing_marker='<h1 id="naslov">Ta stranica ne postoji</h1>'
+legal_marker='<article class="section legal">'
 immutable='public, max-age=31536000, immutable'
 
 expect / 200 text/html no-cache "$page_marker"
@@ -147,6 +148,13 @@ expect /apple-touch-icon-180x180.png 200 image/png no-cache
 expect /robots.txt 200 text/plain no-cache "$robots_marker"
 expect /sitemap.xml 200 text/xml no-cache "<loc>$origin/</loc>"
 expect /og-image.png 200 image/png no-cache
+# Story 22.5: the two legal pages, from the build's texts, linked from the footer.
+expect /uvjeti-koristenja 200 text/html no-cache "$legal_marker"
+expect /privatnost 200 text/html no-cache "$legal_marker"
+expect / 200 text/html no-cache '<a href="/uvjeti-koristenja">Uvjeti korištenja</a>'
+expect / 200 text/html no-cache '<a href="/privatnost">Privatnost</a>'
+expect /uvjeti-koristenja/ 404 text/html no-cache "$missing_marker"
+expect /privatnost/ 404 text/html no-cache "$missing_marker"
 # The generated redirect lines live in the config, never in the web root.
 expect /_server/www-redirect.conf 404 text/html no-cache "$missing_marker"
 expect /_server/ 404 text/html no-cache "$missing_marker"

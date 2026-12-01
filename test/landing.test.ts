@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,15 +14,19 @@ import {
   ICON_FILES,
   jsonLd,
   LandingInputError,
+  LEGAL_PAGES,
+  LEGAL_PLACEHOLDER_MARK,
   OG_IMAGE,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
+  PROVIDER_PLACEHOLDER,
   robotsTxt,
   sitemapXml,
   wwwRedirect,
   type BuildResult,
   type LandingInputs,
 } from '../apps/landing/build.ts';
+import { checkLinkTarget, MarkdownError, renderLegalMarkdown } from '../apps/landing/markdown.ts';
 import { rawToken, type Theme } from './theme-css.ts';
 
 /**
@@ -49,17 +53,36 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
  * exempts them, which only these helpers do (`allowReservedHosts`, never set by
  * the CLI). The refusals below are built WITHOUT the exemption where it matters.
  */
+/**
+ * Story 22.5: the legal texts a production build takes, written for the tests
+ * outside the repository (production refuses a text inside it). Neutral: no
+ * name, address or number of anyone.
+ */
+const TERMS_TEXT = '# Uvjeti korištenja\n\nUslugu pruža Primjer d.o.o.\n\n## 1. Usluga\n\n- Prvo pravilo.\n- Drugo pravilo.\n';
+const PRIVACY_TEXT =
+  '# Izjava o privatnosti\n\nVoditelj obrade je Primjer d.o.o., [pisi@example.com](mailto:pisi@example.com).\n\n## Podaci\n\n| Podaci | Svrha |\n| --- | --- |\n| E-pošta | prijava |\n';
+const legalFile = (name: string, text: string): string => {
+  const path = join(scratch, name);
+  writeFileSync(path, text);
+  return path;
+};
 const PRODUCTION = {
   LANDING_APP_URL: 'https://app.example.com',
   LANDING_CONTACT_EMAIL: 'pilot@example.com',
   LANDING_CANONICAL_URL: 'https://example.com',
+  LANDING_TERMS_FILE: legalFile('terms.md', TERMS_TEXT),
+  LANDING_PRIVACY_FILE: legalFile('privacy.md', PRIVACY_TEXT),
+  LANDING_PROVIDER_LINE: 'Pružatelj: Primjer d.o.o., Ulica 1, Grad',
 };
 /** Story 21.28: the sitemap's `lastmod` is the build's UTC date; the tests fix it. */
 const NOW = new Date('2026-11-26T23:30:00Z');
 const ALLOW = ['app.example.com', 'example.com'];
 
 let builds = 0;
-function build(env: Record<string, string>, production = false): { result: BuildResult; html: string; notFound: string; css: string } {
+function build(
+  env: Record<string, string>,
+  production = false,
+): { result: BuildResult; html: string; notFound: string; terms: string; privacy: string; css: string } {
   builds += 1;
   const outDir = join(scratch, `dist-${builds}`);
   const result = buildLanding({ env, production, outDir, allowReservedHosts: ALLOW, now: NOW });
@@ -67,6 +90,8 @@ function build(env: Record<string, string>, production = false): { result: Build
     result,
     html: readFileSync(join(outDir, 'index.html'), 'utf8'),
     notFound: readFileSync(join(outDir, '404.html'), 'utf8'),
+    terms: readFileSync(join(outDir, 'uvjeti-koristenja.html'), 'utf8'),
+    privacy: readFileSync(join(outDir, 'privatnost.html'), 'utf8'),
     css: readFileSync(join(outDir, 'assets', result.stylesheet), 'utf8'),
   };
 }
@@ -87,7 +112,13 @@ function refusal(env: Record<string, string>, production: boolean, allow: string
 }
 
 const plain = build({});
-const pages = { 'index.html': plain.html, '404.html': plain.notFound };
+const pages = {
+  'index.html': plain.html,
+  '404.html': plain.notFound,
+  // Story 22.5: the two legal pages, from the committed placeholders.
+  'uvjeti-koristenja.html': plain.terms,
+  'privatnost.html': plain.privacy,
+};
 
 /** A page's markup without its comments (they quote what they forbid). */
 const markup = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '');
@@ -213,16 +244,209 @@ describe('the built page holds AD-28 static checks', () => {
 
 // ------------------------------------------------------------- the signup gate
 
-describe('Registriraj se is drawn only when LANDING_SIGNUP_URL is set (D-S5)', () => {
-  it('is absent by default, in a plain and in a production build', () => {
-    expect(plain.html).not.toContain('Registriraj se');
-    expect(build(PRODUCTION, true).html).not.toContain('Registriraj se');
+describe('the two doors are drawn only when LANDING_SIGNUP_URL is set (D-S5; story 22.5, UX-DR89)', () => {
+  const FREE_LINE = /<p class="free-line">\s*Osobni račun je besplatan, za jednu osobu: upišete svoj turnus/;
+
+  it('are absent by default, in a plain and in a production build: the page as it was', () => {
+    for (const html of [plain.html, build(PRODUCTION, true).html]) {
+      const page = markup(html);
+      expect(page).not.toContain('Besplatno za sebe');
+      expect(page).not.toContain('Za tvrtke: javi se');
+      expect(page).not.toMatch(FREE_LINE);
+      expect(page).not.toContain('Registriraj se');
+      // Today's *Javi se*, in the header and the hero, and *Prijava* beside it.
+      expect(page.split('<a class="button button-ink" href="#kontakt">Javi se</a>').length - 1).toBe(2);
+      expect(page).toContain('<a class="button button-card" href="https://app.example');
+    }
   });
 
-  it('links the signup URL when it is set', () => {
+  it('with signup open: Besplatno za sebe to it, Za tvrtke: javi se to the contact section, and the free line', () => {
     const open = build({ LANDING_SIGNUP_URL: 'https://app.example.com/registracija' });
-    expect(open.html).toContain('<a class="button button-quiet" href="https://app.example.com/registracija">Registriraj se</a>');
-    expect(open.notFound).not.toContain('Registriraj se');
+    const page = markup(open.html);
+    const door = '<a class="button button-ink" href="https://app.example.com/registracija">Besplatno za sebe</a>';
+    expect(page.split(door).length - 1, 'the header and the hero').toBe(2);
+    expect(page).toContain('<a class="button button-card" href="#kontakt">Za tvrtke: javi se</a>');
+    expect(page).not.toContain('>Javi se</a>');
+    expect(page).not.toContain('Registriraj se');
+    // What a personal account does, that it is free for one person, and that organizations are set up with us.
+    const free = /<p class="free-line">([\s\S]*?)<\/p>/.exec(page)?.[1]?.replace(/\s+/g, ' ') ?? '';
+    for (const words of ['besplatan', 'za jednu osobu', 'svoj turnus', 'u kalendaru', 'na mobitelu', 'kalendar telefona', 'podsjetnike', 'svoje sate', 'Tvrtke i organizacije postavljamo zajedno s vama']) {
+      expect(free, words).toContain(words);
+    }
+    for (const other of [open.notFound, open.terms, open.privacy]) expect(other).not.toContain('Besplatno za sebe');
+  });
+});
+
+// ------------------------------------------------------------- the legal pages (story 22.5)
+
+describe('the terms and the privacy notice: build inputs, never committed (story 22.5, P-8)', () => {
+  const article = (html: string): string => /<article class="section legal">([\s\S]*?)<\/article>/.exec(html)?.[1] ?? '';
+
+  it('a plain build renders the committed placeholders, each showing the mark, and a placeholder provider line', () => {
+    expect(LEGAL_PAGES.map((page) => [page.input, page.slug])).toEqual([
+      ['LANDING_TERMS_FILE', 'uvjeti-koristenja'],
+      ['LANDING_PRIVACY_FILE', 'privatnost'],
+    ]);
+    for (const [slug, html] of [['uvjeti-koristenja', plain.terms], ['privatnost', plain.privacy]] as const) {
+      expect(plain.result.legal[slug].placeholder, slug).toBe(true);
+      expect(article(html), slug).toContain(`<strong>${LEGAL_PLACEHOLDER_MARK}.</strong>`);
+      expect(html, slug).toMatch(/<title>[^<]+ · Smjenko<\/title>/);
+    }
+    expect(plain.terms).toContain('<h1 id="naslov">Uvjeti korištenja</h1>');
+    expect(plain.privacy).toContain('<h1 id="naslov">Izjava o privatnosti</h1>');
+    expect(plain.result.inputs.providerLine).toBe(PROVIDER_PLACEHOLDER);
+    expect(PROVIDER_PLACEHOLDER.toLowerCase()).toContain(LEGAL_PLACEHOLDER_MARK.toLowerCase());
+    // The committed placeholders name no one: reserved names only.
+    for (const page of LEGAL_PAGES) {
+      const text = read('apps', 'landing', 'legal', page.placeholder);
+      expect(text).toContain(LEGAL_PLACEHOLDER_MARK);
+      expect(text).not.toMatch(/OIB\s*\d|\b\d{11}\b/);
+      for (const match of text.matchAll(/[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/g)) expect(match[1]).toMatch(/\.invalid$/);
+    }
+  });
+
+  it('every page links both legal pages in its footer and carries the provider line, escaped', () => {
+    const built = build({ LANDING_PROVIDER_LINE: 'Primjer <d.o.o.> & "partneri"' });
+    for (const html of [built.html, built.notFound, built.terms, built.privacy]) {
+      const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? '';
+      expect(footer).toContain('<nav class="footer-nav" aria-label="Pravne informacije">');
+      expect(footer).toContain('<a href="/uvjeti-koristenja">Uvjeti korištenja</a>');
+      expect(footer).toContain('<a href="/privatnost">Privatnost</a>');
+      expect(footer).toContain('<p class="provider">Primjer &lt;d.o.o.&gt; &amp; &quot;partneri&quot;</p>');
+    }
+  });
+
+  it('a production build renders the given texts and line, and none of the placeholder', () => {
+    const built = build(PRODUCTION, true);
+    expect(built.result.legal['uvjeti-koristenja'].placeholder).toBe(false);
+    expect(article(built.terms)).toBe(
+      '\n<h1 id="naslov">Uvjeti korištenja</h1>\n<p>Uslugu pruža Primjer d.o.o.</p>\n<h2>1. Usluga</h2>\n<ul><li>Prvo pravilo.</li><li>Drugo pravilo.</li></ul>\n      ',
+    );
+    expect(article(built.privacy)).toContain('<a href="mailto:pisi@example.com">pisi@example.com</a>');
+    expect(article(built.privacy)).toContain(
+      '<table><thead><tr><th scope="col">Podaci</th><th scope="col">Svrha</th></tr></thead><tbody><tr><td>E-pošta</td><td>prijava</td></tr></tbody></table>',
+    );
+    expect(built.privacy).toContain('<title>Izjava o privatnosti · Smjenko</title>');
+    for (const html of [built.html, built.notFound, built.terms, built.privacy]) {
+      expect(html).toContain('<p class="provider">Pružatelj: Primjer d.o.o., Ulica 1, Grad</p>');
+      expect(html.toLowerCase()).not.toContain(LEGAL_PLACEHOLDER_MARK.toLowerCase());
+    }
+  });
+
+  it('a relative path is read from where pnpm was run (INIT_CWD)', () => {
+    const built = build({ ...PRODUCTION, INIT_CWD: scratch, LANDING_TERMS_FILE: 'terms.md' }, true);
+    expect(built.result.legal['uvjeti-koristenja'].source).toBe(realpathSync(PRODUCTION.LANDING_TERMS_FILE));
+  });
+
+  it('production refuses a missing, unreadable, empty, placeholder or in-repository text, naming the input', () => {
+    for (const page of LEGAL_PAGES) {
+      const { [page.input]: _, ...rest } = PRODUCTION;
+      expect(refusal(rest, true).message, page.input).toBe(`${page.input}: is missing, required in production`);
+      expect(refusal({ ...PRODUCTION, [page.input]: join(scratch, 'nope.md') }, true).message).toBe(`${page.input}: is not a readable file`);
+      expect(refusal({ ...PRODUCTION, [page.input]: scratch }, true).input).toBe(page.input);
+      expect(refusal({ ...PRODUCTION, [page.input]: legalFile('empty.md', ' \n\n') }, true).message).toBe(`${page.input}: is empty`);
+      const placeholder = landing('legal', page.placeholder);
+      // The committed placeholder, read from inside the repository: refused for both reasons, the repository first.
+      expect(refusal({ ...PRODUCTION, [page.input]: placeholder }, true).message).toMatch(new RegExp(`^${page.input}: is inside the repository`));
+      // A copy outside it is still the placeholder.
+      const copy = legalFile(`copy-${page.placeholder}`, readFileSync(placeholder, 'utf8').replace(LEGAL_PLACEHOLDER_MARK, LEGAL_PLACEHOLDER_MARK.toUpperCase()));
+      expect(refusal({ ...PRODUCTION, [page.input]: copy }, true).message).toBe(`${page.input}: is the placeholder, refused in production`);
+      // A plain build takes the copy, and still knows it for a placeholder (the CLI says so).
+      expect(build({ [page.input]: copy }).result.legal[page.slug].placeholder).toBe(true);
+      // Review of 22.5: a blank left to fill (`[datum]`) is refused in production, naming the line; a plain build takes it.
+      const blank = legalFile(`blank-${page.placeholder}`, '# Naslov\n\nVrijede od: [datum]\n');
+      expect(refusal({ ...PRODUCTION, [page.input]: blank }, true).message).toBe(
+        `${page.input}: line 3: [datum] is a blank to fill in before publishing`,
+      );
+      expect(build({ [page.input]: blank }).result.legal[page.slug].placeholder).toBe(false);
+    }
+  });
+
+  it('refuses a malformed text in every mode, naming the input and the line', () => {
+    for (const [text, reason] of [
+      ['Bez naslova.\n', 'line 1: the text must open with its one # heading'],
+      ['## Prvo\n\nTekst.\n', 'line 1: the text must open with its one # heading'],
+      ['# A\n\nTekst.\n\n# B\n', 'line 5: is a second # heading (a page has one)'],
+      ['# A\n\n### C\n', 'line 3: skips a heading level (# to ###)'],
+      ['# A\n\n[x](https://example.org/)\n', 'line 3: the link target "https://example.org/" is not a mailto: address or one of the site\'s pages (/, /uvjeti-koristenja, /privatnost)'],
+      ['# A\n\n- a\n  - b\n', 'line 4: is a nested list, which the legal pages do not draw'],
+      ['# A\n\n| a | b |\n| --- | --- |\n| 1 |\n', 'line 5: the table row has 1 cells, its header 2'],
+      ['# A\n', 'line 1: has a heading and nothing else'],
+      ['# A\n\nNaslov\n===\n', 'line 4: underlines a heading (=== or ---); write it as a # heading, or leave a blank line before a --- rule'],
+      ['# A\n\nprvi\ndrugi\n---\n', 'line 5: underlines a heading (=== or ---); write it as a # heading, or leave a blank line before a --- rule'],
+      ['# A\n\n[x](/privatnosti)\n', 'line 3: the link target "/privatnosti" is not a mailto: address or one of the site\'s pages (/, /uvjeti-koristenja, /privatnost)'],
+    ] as const) {
+      for (const production of [false, true]) {
+        const env = production ? { ...PRODUCTION, LANDING_PRIVACY_FILE: legalFile('bad.md', text) } : { LANDING_PRIVACY_FILE: legalFile('bad.md', text) };
+        expect(refusal(env, production).message, text).toBe(`LANDING_PRIVACY_FILE: ${reason}`);
+      }
+    }
+  });
+
+  it('production refuses a missing, multi-line, overlong or placeholder provider line, naming it', () => {
+    const { LANDING_PROVIDER_LINE: _, ...rest } = PRODUCTION;
+    expect(refusal(rest, true).message).toBe('LANDING_PROVIDER_LINE: is missing, required in production');
+    expect(refusal({ ...PRODUCTION, LANDING_PROVIDER_LINE: PROVIDER_PLACEHOLDER }, true).message).toBe(
+      'LANDING_PROVIDER_LINE: is the placeholder, refused in production',
+    );
+    for (const production of [false, true]) {
+      expect(refusal({ ...PRODUCTION, LANDING_PROVIDER_LINE: 'Primjer\nd.o.o.' }, production).input).toBe('LANDING_PROVIDER_LINE');
+      expect(refusal({ ...PRODUCTION, LANDING_PROVIDER_LINE: 'Primjer\td.o.o.' }, production).input).toBe('LANDING_PROVIDER_LINE');
+      expect(refusal({ ...PRODUCTION, LANDING_PROVIDER_LINE: 'x'.repeat(401) }, production).input).toBe('LANDING_PROVIDER_LINE');
+    }
+  });
+});
+
+describe('the legal Markdown renderer (story 22.5)', () => {
+  const body = (text: string): string => renderLegalMarkdown(text).html.split('\n').slice(1).join('\n');
+
+  it('draws the subset the texts use: headings, paragraphs, lists, tables, strong, em, code and rules', () => {
+    expect(renderLegalMarkdown('\uFEFF# Naslov *jedan*\r\n\r\nTekst').title).toBe('Naslov jedan');
+    expect(body('# T\n\nprvi red\ndrugi red\n\n## Dva ##\n\n### Tri\n\n#### Četiri')).toBe(
+      '<p>prvi red drugi red</p>\n<h2>Dva</h2>\n<h3>Tri</h3>\n<h4>Četiri</h4>',
+    );
+    expect(body('# T\n\n- **Jedan:** a\n  nastavak\n\n- _dva_ i *tri*\n\n3. treći\n4) četvrti')).toBe(
+      '<ul><li><strong>Jedan:</strong> a nastavak</li><li><em>dva</em> i <em>tri</em></li></ul>\n<ol start="3"><li>treći</li><li>četvrti</li></ol>',
+    );
+    expect(body('# T\n\n| A | B \\| C |\n|:--|--:|\n| `x` | **y** |\n\n---')).toBe(
+      '<table><thead><tr><th scope="col">A</th><th scope="col">B | C</th></tr></thead><tbody><tr><td><code>x</code></td><td><strong>y</strong></td></tr></tbody></table>\n<hr />',
+    );
+    expect(body('# T\n\nsnake_case_name i 2*3*4, \\*doslovno\\*')).toBe('<p>snake_case_name i 2*3*4, *doslovno*</p>');
+    // A Croatian ordinal date inside a paragraph stays text; after a blank line it would be a list (review of 22.5).
+    expect(body('# T\n\nOvi uvjeti stupaju na snagu\n1. siječnja 2027.')).toBe('<p>Ovi uvjeti stupaju na snagu 1. siječnja 2027.</p>');
+    expect(body('# T\n\nTekst.\n\n---')).toBe('<p>Tekst.</p>\n<hr />');
+  });
+
+  it('escapes every input character, so raw HTML is text and no attribute but its own is written', () => {
+    const html = body('# T\n\n<script>alert(1)</script> <b onclick="x">b</b> &amp; \'q\'\n\n<img src=x onerror=y>');
+    expect(html).toBe(
+      '<p>&lt;script&gt;alert(1)&lt;/script&gt; &lt;b onclick=&quot;x&quot;&gt;b&lt;/b&gt; &amp;amp; &#39;q&#39;</p>\n<p>&lt;img src=x onerror=y&gt;</p>',
+    );
+    expect(body('# T\n\n`<i>` **<u>**')).toBe('<p><code>&lt;i&gt;</code> <strong>&lt;u&gt;</strong></p>');
+    expect(body('# <em>T</em>\n\nx')).toBe('<p>x</p>');
+    expect(renderLegalMarkdown('# <em>T</em>\n\nx').html).toContain('<h1 id="naslov">&lt;em&gt;T&lt;/em&gt;</h1>');
+  });
+
+  it('links only to a mailto: address or a same-site path', () => {
+    expect(body('# T\n\n[Piši](mailto:pisi@example.com) i [privatnost](/privatnost#prava)')).toBe(
+      '<p><a href="mailto:pisi@example.com">Piši</a> i <a href="/privatnost#prava">privatnost</a></p>',
+    );
+    expect(checkLinkTarget('/#kontakt', 1)).toBe('/#kontakt');
+    expect(checkLinkTarget('/uvjeti-koristenja', 1)).toBe('/uvjeti-koristenja');
+    // An address with `_` keeps its href whole: emphasis never reaches inside a tag (review of 22.5).
+    expect(body('# T\n\n[_pisi_](mailto:_pisi_@example.com)')).toBe('<p><a href="mailto:_pisi_@example.com"><em>pisi</em></a></p>');
+    for (const target of ['https://example.org/', 'http://x', '//example.org/', 'javascript:alert(1)', 'mailto:a@b', 'mailto:a@example.com?subject=x', 'data:text/html,x', '/Privatnost', '/a/../b', 'privatnost', '/privatnosti', '/uvjeti', '/privatnost#', '/privatnost?x']) {
+      expect(() => checkLinkTarget(target, 7), target).toThrow(MarkdownError);
+    }
+    // Parentheses inside a target never form a link: the text stays text.
+    expect(body('# T\n\n[x](javascript:alert(1))')).toBe('<p>[x](javascript:alert(1))</p>');
+    // A quote in a target is never a way out of the attribute: it is refused.
+    expect(() => body('# T\n\n[x](/a"onclick=")')).toThrow(MarkdownError);
+  });
+
+  it('refuses a text over its size and a private-use character', () => {
+    expect(() => renderLegalMarkdown(`# T\n\n${'a'.repeat(200_000)}`)).toThrow(/longer than 200000 characters/);
+    expect(() => renderLegalMarkdown('# T\n\na\uE000b')).toThrow(/private-use/);
   });
 });
 
@@ -236,6 +460,7 @@ describe('the inputs (the I/O matrix)', () => {
       canonicalUrl: 'https://example.invalid/',
       signupUrl: null,
       indexable: false,
+      providerLine: PROVIDER_PLACEHOLDER,
     });
   });
 
@@ -502,6 +727,9 @@ describe("the page is the app's: tokens, font and mark", () => {
       [
         '404.html',
         'index.html',
+        // Story 22.5: the two legal pages.
+        'privatnost.html',
+        'uvjeti-koristenja.html',
         ...ICON_FILES,
         plain.result.stylesheet,
         ...plain.result.fonts,
@@ -753,6 +981,9 @@ describe('the shift-landing image (deploy/landing)', () => {
       'test -f /usr/share/nginx/html/robots.txt',
       'test -f /usr/share/nginx/html/sitemap.xml',
       'mv /usr/share/nginx/html/_server/www-redirect.conf /etc/nginx/shift/www-redirect.conf',
+      // Story 22.5.
+      'test -f /usr/share/nginx/html/uvjeti-koristenja.html',
+      'test -f /usr/share/nginx/html/privatnost.html',
       'rmdir /usr/share/nginx/html/_server',
     ]) {
       expect(dockerfile, file).toContain(file);
@@ -776,6 +1007,12 @@ describe('the shift-landing image (deploy/landing)', () => {
     expect(conf.split('include /etc/nginx/shift/www-redirect.conf;').length - 1).toBe(1);
     expect(conf.indexOf('include /etc/nginx/shift/www-redirect.conf;')).toBeLessThan(conf.indexOf('location '));
     expect(conf).not.toMatch(/return 301/);
+    // Story 22.5: each legal page, an exact location onto its built file.
+    for (const slug of ['uvjeti-koristenja', 'privatnost']) {
+      expect(conf).toMatch(
+        new RegExp(`location = /${slug} \\{\\s*include /etc/nginx/shift/security-headers\\.conf;\\s*add_header Cache-Control "no-cache" always;\\s*try_files /${slug}\\.html =404;\\s*\\}`),
+      );
+    }
     // No header but the six and Cache-Control.
     for (const match of conf.matchAll(/add_header (\S+)/g)) expect(match[1]).toBe('Cache-Control');
   });
@@ -796,6 +1033,13 @@ describe('the shift-landing image (deploy/landing)', () => {
       'METHOD=HEAD redirects www.probe /',
       'HOST=wwwprobe expect / 200',
       '<link rel="canonical" href="\\([^"]*\\)/" />',
+      // Story 22.5.
+      'expect /uvjeti-koristenja 200 text/html no-cache "$legal_marker"',
+      'expect /privatnost 200 text/html no-cache "$legal_marker"',
+      'expect /privatnost/ 404 text/html no-cache "$missing_marker"',
+      'expect / 200 text/html no-cache \'<a href="/uvjeti-koristenja">Uvjeti korištenja</a>\'',
+      'expect / 200 text/html no-cache \'<a href="/privatnost">Privatnost</a>\'',
+      "legal_marker='<article class=\"section legal\">'",
     ]) {
       expect(probe, marker).toContain(marker);
     }
@@ -840,6 +1084,11 @@ describe("CI's landing-image job", () => {
     expect(runs).toContain('check "shift-landing:ci-$GITHUB_SHA" 8088 shift-landing-check');
     // Story 21.28: the second pass is also the indexable page.
     expect(runs).toContain('LANDING_SIGNUP_URL=https://app.example.invalid/registracija LANDING_INDEXABLE=1 pnpm --filter @shift/landing build');
+    // Story 22.5: the open build draws the doors; no legal input is set here (the placeholders build).
+    expect(runs).toContain("grep -q 'Besplatno za sebe' apps/landing/dist/index.html");
+    expect(runs).toContain('LANDING_EXPECT_SIGNUP=0 check "shift-landing:ci-$GITHUB_SHA" 8088 shift-landing-check');
+    expect(runs).toContain('LANDING_EXPECT_SIGNUP=1 check "shift-landing:ci-signup-$GITHUB_SHA" 8089 shift-landing-check-signup');
+    expect(runs).not.toMatch(/LANDING_(TERMS_FILE|PRIVACY_FILE|PROVIDER_LINE)=/);
     expect(runs).toContain('bash scripts/ci/probe-landing-image.sh "shift-landing:ci-signup-$GITHUB_SHA" apps/landing/dist');
     expect(runs).toContain('docker build -f deploy/landing/Dockerfile -t "shift-landing:ci-signup-$GITHUB_SHA" .');
     expect(runs).toContain('check "shift-landing:ci-signup-$GITHUB_SHA" 8089 shift-landing-check-signup');

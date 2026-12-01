@@ -173,7 +173,9 @@ export const KEY_SOURCES = [
   // NINETY SINCE STORY 19.4 (D10): the resend's name written once more, and its wait.
   // EIGHTY-ONE SINCE STORY 22.1 (UX-DR86): step 1 asks no organization name, slug
   // or type (ten fewer), and signup names the way for companies (one more).
-  { name: 'the signup screens', file: SIGNUP_SCREEN, keys: translationKeys, strings: 80 },
+  // EIGHTY-SIX SINCE STORY 22.5 (UX-DR89, O2): the sentence under the form, its
+  // four words around the two links, its full stop, and the new tab told to a screen reader.
+  { name: 'the signup screens', file: SIGNUP_SCREEN, keys: translationKeys, strings: 86 },
   { name: 'the signup rules', file: SIGNUP_KEYS, keys: messageKeyUnions, strings: 10 },
   // STORY 19.3: step 1's rules, seven local refusals, three failures, and the two notices after an answer (review of 19.3).
   // NINE SINCE STORY 22.1: four local refusals (no name, slug or type).

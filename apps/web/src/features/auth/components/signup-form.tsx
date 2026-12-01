@@ -20,6 +20,7 @@ import {
   signupRefusalMessageKey,
 } from '@/features/auth/services/signup';
 import { t } from '@/lib/i18n';
+import { LEGAL_LINK_REL, LEGAL_LINK_TARGET, legalLinks } from '@/lib/legal';
 import { useWriteGate } from '@/lib/offline/use-write-gate';
 
 /**
@@ -29,7 +30,9 @@ import { useWriteGate } from '@/lib/offline/use-write-gate';
  * *Lozinka* with show/hide and the live floor (the set-password step's
  * constant), one *Registriraj se* and the way back to *Prijava*. No repeat
  * field: an email identity recovers by email, and the toggle shows what was
- * typed. No captcha (D-S3), no terms checkbox (open item O2).
+ * typed. No captcha (D-S3) and no terms checkbox: story 22.5 (O2, UX-DR89)
+ * closes the form with one sentence linking the terms of use and the privacy
+ * notice on the public page (`@/lib/legal`), each in a new tab.
  *
  * `method="post"` and `noValidate`, as on *Prijava*: the handler refuses
  * locally, and a failed bundle never puts a password into a URL.
@@ -152,6 +155,7 @@ export function SignupForm({ screen }: { readonly screen: SignupScreenState }): 
         >
           {pending ? t('signup.form.pending') : t('signup.form.submit')}
         </Button>
+        <LegalSentence />
         <p className="flex flex-wrap items-center gap-x-1 text-sm">
           <span>{t('signup.form.haveAccount')}</span>
           <Link to="/prijava" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
@@ -160,5 +164,42 @@ export function SignupForm({ screen }: { readonly screen: SignupScreenState }): 
         </p>
       </div>
     </form>
+  );
+}
+
+/**
+ * Story 22.5 (UX-DR89, O2): *Registracijom prihvaćaš Uvjete korištenja; kako
+ * postupamo s tvojim podacima piše u Izjavi o privatnosti.* Both open the
+ * public page's text in a new tab, so the typed form stays. A build without
+ * `VITE_LEGAL_BASE_URL` (never one with the door open, `require-config.mjs`)
+ * says the same words as plain text.
+ */
+function LegalSentence(): ReactNode {
+  return (
+    <p id="signup-legal" className="min-w-0 text-sm break-words text-muted-foreground">
+      {t('signup.legal.accept')} <TermsLink />
+      {t('signup.legal.privacyLead')} <PrivacyLink />
+      {t('signup.legal.end')}
+    </p>
+  );
+}
+
+function TermsLink(): ReactNode {
+  return <LegalLink href={legalLinks()?.terms ?? null} label={t('signup.legal.terms')} />;
+}
+
+function PrivacyLink(): ReactNode {
+  return <LegalLink href={legalLinks()?.privacy ?? null} label={t('signup.legal.privacy')} />;
+}
+
+/** One of the two: a new tab, told to a screen reader, with no opener and no referrer; plain text with no origin. */
+function LegalLink({ href, label }: { readonly href: string | null; readonly label: string }): ReactNode {
+  if (href === null) return label;
+
+  return (
+    <a href={href} target={LEGAL_LINK_TARGET} rel={LEGAL_LINK_REL} className="font-medium underline underline-offset-4">
+      {label}
+      <span className="sr-only"> {t('signup.legal.newTab')}</span>
+    </a>
   );
 }

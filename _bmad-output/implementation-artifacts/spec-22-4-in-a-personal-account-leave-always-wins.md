@@ -2,14 +2,14 @@
 title: 'Story 22.4: In a personal account, leave always wins'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'c27102e6e4b66df9457dd671ec6836f7d4d91664'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-22-context.md'
 ---
 
-Status: in-review (built, review pending; CI pending). Spec auto-approved on an unattended run. Baseline `origin/main` with 22.3 merged (#400, `c27102e6`). Touches no `hr.json`, `index.css` or `components/ui/*`. It does edit `router.test.ts`'s guard inventory, which 22.3 also touched, so it runs after 22.3's merge, never in parallel with another routing story. No migration.
+Status: done. PR #401, squash `5d5bb391`, CI green on its first and only run (46709736758). Spec auto-approved on an unattended run. Baseline `origin/main` with 22.3 merged (#400, `c27102e6`). Touches no `hr.json`, `index.css` or `components/ui/*`. It does edit `router.test.ts`'s guard inventory, which 22.3 also touched, so it runs after 22.3's merge, never in parallel with another routing story. No migration.
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
 
@@ -91,7 +91,7 @@ Digest provenance: `BEFORE_LEAVE_WINS` was computed before any source edit, with
 
 Coverage of the matrix: rows 1 and 4 are `leave-wins.test.ts` (R17.1) and `hours-conflicts.test.ts` (story 22.4). Row 2 is `leave-wins.test.ts` (R17.2), `manual-preview.test.ts` (the personal new-conflict line) and `leave-conflicts.test.ts`. Row 3 is `leave-wins.test.ts` (R17.3). Row 5 is `router.test.ts` (the 22.4 describe, and the guard inventory).
 
-No migration, DB-connecting test or e2e changed, so CI is the gate only for the parity job under edge-runtime. The work was implemented in the orchestrating session, as 22.1 to 22.3 were.
+No migration, DB-connecting test or e2e changed, so CI is the gate only for the parity job under edge-runtime. CI run 46709736758 (PR #401) passed it and every other job on the first run; no fix was pushed for CI. The work was implemented in the orchestrating session, as 22.1 to 22.3 were.
 
 **Commands:**
 - `pnpm typecheck && pnpm lint && pnpm build` -- clean.

@@ -628,6 +628,7 @@ from that GitHub Environment (§8):
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | the environment's `SUPABASE_PUBLISHABLE_KEY` variable (`sb_publishable_*`) |
 | `VITE_VAPID_PUBLIC_KEY` | the environment's `VAPID_PUBLIC_KEY` variable (story 10.4, §3a). Left empty, the app runs, and `/obavijesti` says push is unavailable, with no control |
 | `VITE_CONTACT_EMAIL` | the environment's `VITE_CONTACT_EMAIL` variable (story 22.2, §8.2): the address *Za tvrtke i organizacije: javi nam se* opens. Never committed. Left empty, the line is plain text; production refuses to deploy without a real one |
+| `VITE_LEGAL_BASE_URL` | the environment's `VITE_LEGAL_BASE_URL` variable (story 22.5, §8.2, §9.14): the public page's canonical origin, `https://<domain>`, whose `/uvjeti-koristenja` and `/privatnost` the sentence under the signup form links, each in a new tab. Never committed. Left empty, the sentence is plain text; any environment whose `VITE_SIGNUP_ENABLED` opens the door refuses to deploy without a valid one |
 
 Vite inlines `VITE_*` variables into the bundle at build time, which is why the
 secret key can never appear here.
@@ -1942,6 +1943,7 @@ environment's own; staging and production never share one (H-8).
 | `COOLIFY_WEB_UUID` | variable | the `shift-web` application's uuid in Coolify |
 | `COOLIFY_FUNCTIONS_UUID` | variable | the Supabase stack's (service's) uuid in Coolify |
 | `VITE_CONTACT_EMAIL` | variable | story 22.2 (AD-29, P-7): the platform's contact address, `info@<domain>`, which the app's line *Za tvrtke i organizacije: javi nam se* opens as a `mailto:` (on `/registracija`, and in a personal account's navigation and *Kalendar*). Inlined into the bundle at build time, never committed. **Production:** required; `require-config.mjs` refuses the deploy when it is missing, malformed, or on a reserved or placeholder domain (`example.*`, `.invalid`, `.test`, `localhost`). **Staging:** set it too, before the first staging deploy of story 22.2: staging's signup door is open, so a stranger's personal account shows the line, and without the variable it is plain text with no way to write (`deferred-work.md`, the staging SPA inputs, with 22.5's `VITE_LEGAL_BASE_URL`) |
+| `VITE_LEGAL_BASE_URL` | variable | story 22.5 (AD-28 as amended, O2, `SECURITY-REVIEW-EPIC-19.md` H 5b): the public page's canonical origin, a bare `https://<domain>` (the same value as the landing's `LANDING_CANONICAL_URL`; staging: the staging page's own hostname), under which `/registracija` links *Uvjeti korištenja* and *Izjava o privatnosti*. Inlined into the bundle at build time, never committed. **Every environment:** `require-config.mjs` refuses the deploy when `VITE_SIGNUP_ENABLED` opens the door and this is missing, and refuses a value that is set but is not a bare `https` origin or is on a reserved or placeholder domain; the deploy action's build refuses an open door without it again. **Staging:** its door is open, so set it, to the staging landing's origin (whose image serves the placeholder legal pages unless built with the founder's texts), before the first staging deploy of story 22.5, or that deploy fails |
 
 **5. The tailnet ACL** (the founder's): `tag:ci` may reach the two Postgres
 ports and the Coolify API port on the server, and nothing else; the OAuth
@@ -4006,8 +4008,11 @@ unchanged.
 | --- | --- | --- |
 | `LANDING_APP_URL` | `https://app.<domain>` (staging: `https://staging.<domain>`) | the *Prijava* link |
 | `LANDING_CONTACT_EMAIL` | `info@<domain>` (the founder's decision of 2026-11-25; delivered by Cloudflare Email Routing) | *Javi se*: shown as text and as a `mailto:` link |
-| `LANDING_SIGNUP_URL` | unset | *Registriraj se* is drawn only when it is set; set it only once production signup opens (D-S5) |
+| `LANDING_SIGNUP_URL` | unset | the two doors (story 22.5: *Besplatno za sebe* to it, *Za tvrtke: javi se* to the contact section) and the line on what a free personal account gives are drawn only when it is set; unset, the page shows *Javi se* as before. Set it only once production signup opens (D-S5) |
 | `LANDING_CANONICAL_URL` | `https://<domain>` (staging: the staging page's own hostname) | story 21.28: the page's own public origin. The canonical link, the Open Graph and Twitter URLs, the JSON-LD, `robots.txt`, `sitemap.xml` and the image's `www.` redirect all use it. A bare origin (no path, query or fragment) whose host does not start with `www.` |
+| `LANDING_TERMS_FILE` | a path to the founder's terms of use, Croatian Markdown, kept OUTSIDE the repository (absolute, or relative to where `pnpm` is run) | story 22.5: rendered at build into `/uvjeti-koristenja`. It names the provider, so it is never committed. A plain build without it uses the committed placeholder `apps/landing/legal/uvjeti-koristenja.placeholder.md` |
+| `LANDING_PRIVACY_FILE` | a path to the founder's privacy notice, the same way | story 22.5: rendered into `/privatnost`; placeholder `apps/landing/legal/privatnost.placeholder.md` |
+| `LANDING_PROVIDER_LINE` | one line naming the provider (legal entity, address, OIB), as the founder words it | story 22.5: the footer's provider identification on every page, as plain text (escaped). A plain build shows a marked placeholder |
 | `LANDING_INDEXABLE` | `1` in production only; unset on staging | story 21.28: unset (or `0`), the page carries `<meta name="robots" content="noindex, nofollow">`; `1` makes it `index, follow`. The safe failure is a page search does not show, never a staging page in search. Any other value is refused |
 
 ```bash
@@ -4016,6 +4021,9 @@ LANDING_APP_URL=https://app.<domain> \
 LANDING_CONTACT_EMAIL=info@<domain> \
 LANDING_CANONICAL_URL=https://<domain> \
 LANDING_INDEXABLE=1 \
+LANDING_TERMS_FILE=<path>/uvjeti-koristenja.md \
+LANDING_PRIVACY_FILE=<path>/privatnost.md \
+LANDING_PROVIDER_LINE='<the provider line>' \
   pnpm --filter @shift/landing build:production # refuses a missing, invalid or placeholder input
 docker build -f deploy/landing/Dockerfile -t shift-landing:<environment>-<sha> .
 bash scripts/ci/probe-landing-image.sh shift-landing:<environment>-<sha> apps/landing/dist
@@ -4035,6 +4043,35 @@ to a loopback host, and only in a plain build) or carries a user name or
 password; and an address that is not `local@domain.tld` (no `%`, no leading,
 trailing or double dot, never an IP literal). Every value is HTML-escaped
 where it lands, and the build is swapped into `dist` only once it is whole.
+
+**The legal pages (story 22.5).** The founder supplies the terms of use and the
+privacy notice as Croatian Markdown, kept outside the repository (the texts
+name the provider, and the repository is public). `apps/landing/markdown.ts`
+renders the subset such a text needs, with no dependency: one leading `#`
+heading (the page's `h1` and `<title>`), `##` to `####` without skipping a
+level, paragraphs, `---` rules after a blank line, `-`/`*`/`+` and `1.`/`1)`
+lists (one level; an ordered list starts only after a blank line, so a line
+beginning `1. siječnja` inside a paragraph stays text), pipe tables (alignment
+colons are read and not drawn), `**bold**`, `*italic*`, `` `code` `` and links
+to a `mailto:` address or to `/`, `/uvjeti-koristenja` or `/privatnost`. Every
+character is escaped first, so raw HTML shows as text; any other link target,
+and a `===`/`---` heading underline, is refused (the page names no other
+origin). `build:production`
+also refuses, naming the input: a missing `LANDING_TERMS_FILE`,
+`LANDING_PRIVACY_FILE` or `LANDING_PROVIDER_LINE`; a file that cannot be read,
+is empty, lies inside the repository, or breaks the subset (the line is
+named); a text or line carrying the placeholder mark *Privremeni tekst, nije za
+objavu*; a `[…]` blank left in a text (for example *Vrijede od: [datum]*),
+named by its line; a provider line over 400 characters or with a line break. A plain
+build (CI's) renders the committed placeholders, which carry the mark. Both
+pages share the page's header, footer, stylesheet, headers and checks, and
+every page's footer links them and carries the provider line.
+
+**Order, per environment.** Deploy a `shift-landing` built from 22.5 or later
+(so it serves both pages) BEFORE setting the app's `VITE_LEGAL_BASE_URL` to its
+origin: the web deploy does not fetch the pages, so links set first would
+answer 404 until the landing catches up. After both, `curl -sI
+<origin>/uvjeti-koristenja` and `<origin>/privatnost` answer `200`.
 
 **The image.** `shift-web`'s pinned `nginx-unprivileged` base (§9.7), files
 owned by root, `nginx -t` at build, uid 101, a `HEALTHCHECK` on `/`. Every
@@ -4061,6 +4098,7 @@ the founder's later decision, made in `security-headers.conf`, the probe and
 | `/`, `/index.html` | `200`, `no-cache` |
 | `/favicon.svg`, `/favicon.ico`, `/apple-touch-icon-180x180.png` | `200`, `no-cache` |
 | `/robots.txt`, `/sitemap.xml`, `/og-image.png` (story 21.28) | `200`, `no-cache` |
+| `/uvjeti-koristenja`, `/privatnost` (story 22.5) | `200`, `no-cache` |
 | any path with a `Host` starting with `www.` (story 21.28) | `301` to `LANDING_CANONICAL_URL`'s origin, path and query kept |
 | `/assets/<hashed>` (the stylesheet, the two fonts) | `200`, `public, max-age=31536000, immutable` |
 | anything else, `/assets/` and `/404.html` included | the 404 page with `404`, `no-cache` (no SPA fallback) |
@@ -4187,6 +4225,9 @@ LANDING_APP_URL=https://app.<domain> \
 LANDING_CONTACT_EMAIL=info@<domain> \
 LANDING_CANONICAL_URL=https://<domain> \
 LANDING_INDEXABLE=1 \
+LANDING_TERMS_FILE=<path>/uvjeti-koristenja.md \
+LANDING_PRIVACY_FILE=<path>/privatnost.md \
+LANDING_PROVIDER_LINE='<the provider line>' \
   pnpm --filter @shift/landing build:production   # staging: its own URLs, no LANDING_INDEXABLE
 docker build -f deploy/landing/Dockerfile -t shift-landing:<environment>-<sha> .
 bash scripts/ci/probe-landing-image.sh shift-landing:<environment>-<sha> apps/landing/dist https://<domain>

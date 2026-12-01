@@ -279,6 +279,54 @@ export function requiredFor(environment, env) {
 }
 
 /**
+ * Story 22.5 (AD-28 as amended, O2): why a legal base is not the public
+ * page's origin, or `null`: a bare `https:` origin (no user, path, query or
+ * fragment) whose host is not a reserved or placeholder name. The page there
+ * serves `/uvjeti-koristenja` and `/privatnost`. Never names the value.
+ *
+ * @param {string} value
+ * @returns {string | null}
+ */
+export function legalBaseProblem(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return 'is not a bare https origin (https://host, no path)';
+  }
+  const bare = value.replace(/\/$/, '');
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.origin !== bare.toLowerCase()) {
+    return 'is not a bare https origin (https://host, no path)';
+  }
+  const host = url.hostname.replace(/\.$/, '');
+  return RESERVED_CONTACT_DOMAINS.some((reserved) => host === reserved || host.endsWith(`.${reserved}`))
+    ? 'is a reserved or placeholder domain'
+    : null;
+}
+
+/**
+ * Story 22.5 (AD-28 as amended, O2; `SECURITY-REVIEW-EPIC-19.md` H 5b): in
+ * ANY environment, a door that is open (`VITE_SIGNUP_ENABLED` set to anything
+ * but empty or `false`) needs `VITE_LEGAL_BASE_URL`, so `/registracija` always
+ * links the terms and the privacy notice. A legal base that is set is checked
+ * whether the door is open or not. Never names a value.
+ *
+ * @param {Readonly<Record<string, string | undefined>>} env
+ * @returns {{ name: string, reason: string }[]}
+ */
+export function legalBaseProblems(env) {
+  const signup = env['VITE_SIGNUP_ENABLED'] ?? '';
+  const open = signup !== '' && signup !== 'false';
+  const value = env['VITE_LEGAL_BASE_URL'] ?? '';
+  if (value.trim() === '') {
+    return open ? [{ name: 'VITE_LEGAL_BASE_URL', reason: 'is not set, and VITE_SIGNUP_ENABLED opens the signup door' }] : [];
+  }
+  if (value !== value.trim()) return [{ name: 'VITE_LEGAL_BASE_URL', reason: 'has leading or trailing whitespace' }];
+  const reason = legalBaseProblem(value);
+  return reason === null ? [] : [{ name: 'VITE_LEGAL_BASE_URL', reason }];
+}
+
+/**
  * The requirements whose value is absent or whitespace-only.
  *
  * @param {readonly Requirement[]} requirements
@@ -346,8 +394,16 @@ function main(argv) {
     );
   }
 
+  const legal = legalBaseProblems(process.env);
+  for (const { name, reason } of legal) {
+    process.stdout.write(
+      `::error title=Refused variable::${name} ${reason} for "${environment}" (AD-28, O2): set it as an Actions ` +
+        `variable on the "${environment}" environment to the public page's origin, or close the signup door (DEPLOY.md §8.2, §9.14).\n`,
+    );
+  }
+
   const found = problems(requirements, process.env);
-  if (found.length === 0 && refused.length === 0 && required.length === 0) {
+  if (found.length === 0 && refused.length === 0 && required.length === 0 && legal.length === 0) {
     console.warn(`all ${String(specs.length)} required secrets and variables are set for ${environment}`);
     return;
   }
@@ -355,8 +411,13 @@ function main(argv) {
   // Annotations are read from stdout.
   for (const line of describe(found, environment)) process.stdout.write(`${line}\n`);
   console.error(
-    `${String(found.length + required.length)} required item(s) missing or invalid, ${String(refused.length)} refused: ` +
-      [...found.map(({ requirement }) => requirement.name), ...required.map(({ name }) => name), ...refused].join(', '),
+    `${String(found.length + required.length)} required item(s) missing or invalid, ${String(refused.length + legal.length)} refused: ` +
+      [
+        ...found.map(({ requirement }) => requirement.name),
+        ...required.map(({ name }) => name),
+        ...refused,
+        ...legal.map(({ name }) => name),
+      ].join(', '),
   );
   process.exit(1);
 }
