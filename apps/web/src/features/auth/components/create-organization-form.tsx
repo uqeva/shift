@@ -2,12 +2,11 @@ import type { ReactNode } from 'react';
 
 import { OfflineWriteNote } from '@/components/offline-write-note';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Notice } from '@/components/ui/notice';
 import { Select } from '@/components/ui/select';
-import { Rule } from '@/features/auth/components/set-password-form';
 import type { CreateOrganizationScreenState } from '@/features/auth/hooks/use-create-organization';
 import {
   ADMIN_NAME_MISSING,
@@ -18,27 +17,23 @@ import {
   LEAVE_START_DAY_OPTIONS,
   LEAVE_START_MISSING,
   LEAVE_START_MONTH_OPTIONS,
-  NAME_MISSING,
   NOTHING_CHOSEN,
-  SLUG_INVALID,
-  SLUG_MAX_LENGTH,
   TIMEZONE_UNCONFIRMED,
-  TYPE_MISSING,
   describedByOf,
   organizationRefusalMessageKey,
-  slugFits,
 } from '@/features/auth/services/create-organization';
 import { t } from '@/lib/i18n';
 import { useWriteGate } from '@/lib/offline/use-write-gate';
 import { NAME_MAX_LENGTH } from '@/utils/name';
 
 /**
- * Step 1, *Nova organizacija* (story 19.3, UX-DR66, AD-23): two cards and one
- * *Stvori organizaciju*, no *Preskoči*. Nothing is pre-filled or pre-selected:
- * the slug is proposed from the typed name, the zone from the device and only
- * once confirmed, the locale is read-only. The refusals on the page say what
- * to do; a taken or reserved slug answers with a proposal and never says who
- * holds it.
+ * Step 1, *Tvoji podaci* (story 19.3, UX-DR66; personal since story 22.1,
+ * UX-DR86, AD-23 as amended): one card and one *Stvori svoj račun*, no
+ * *Preskoči*. The person's name, the zone, the leave year start and the leave
+ * days; no organization name, slug or type (the database names the personal
+ * account after the person and generates its slug). Nothing is pre-filled or
+ * pre-selected: the zone is proposed from the device and counts only once
+ * confirmed, the locale is read-only.
  */
 export function CreateOrganizationForm({
   screen,
@@ -66,84 +61,20 @@ export function CreateOrganizationForm({
       className="grid gap-6"
     >
       <Card className="w-full min-w-0">
-        <CardHeader>
-          <CardTitle asChild>
-            <h2>{t('signup.setup.organizationHeading')}</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-5">
+        <CardContent className="grid gap-5 pt-6">
           <div className="grid gap-2">
-            <Label htmlFor={CREATE_FIELD_IDS.NAME_MISSING}>{t('signup.setup.name')}</Label>
+            <Label htmlFor={CREATE_FIELD_IDS.ADMIN_NAME_MISSING}>{t('signup.setup.adminName')}</Label>
             <Input
-              id={CREATE_FIELD_IDS.NAME_MISSING}
-              name="organization-name"
-              autoComplete="organization"
+              id={CREATE_FIELD_IDS.ADMIN_NAME_MISSING}
+              name="admin-name"
+              autoComplete="name"
               maxLength={NAME_MAX_LENGTH}
-              value={screen.name}
-              onChange={screen.nameInput}
-              aria-invalid={refused(NAME_MISSING)}
-              aria-describedby={describedBy(NAME_MISSING)}
+              value={screen.adminName}
+              onChange={screen.adminNameInput}
+              aria-invalid={refused(ADMIN_NAME_MISSING)}
+              aria-describedby={describedBy(ADMIN_NAME_MISSING)}
               className="h-11"
             />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor={CREATE_FIELD_IDS.SLUG_INVALID}>{t('signup.setup.slug')}</Label>
-            <Input
-              id={CREATE_FIELD_IDS.SLUG_INVALID}
-              name="organization-slug"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              maxLength={SLUG_MAX_LENGTH}
-              value={screen.slug}
-              onChange={screen.slugInput}
-              aria-invalid={refused(SLUG_INVALID) || screen.proposal !== null}
-              aria-describedby={describedBy(
-                SLUG_INVALID,
-                ...(screen.proposal === null ? [] : [CREATE_ELEMENT_IDS.slugProposal]),
-                CREATE_ELEMENT_IDS.slugHint,
-                CREATE_ELEMENT_IDS.slugRule,
-              )}
-              className="h-11 font-mono"
-            />
-            {screen.proposal === null ? null : (
-              <Notice id={CREATE_ELEMENT_IDS.slugProposal} role="status" className="grid gap-3">
-                <span>{t('signup.setup.slugUnavailable', { proposal: screen.proposal })}</span>
-                <Button
-                  id={CREATE_ELEMENT_IDS.useProposal}
-                  type="button"
-                  variant="outline"
-                  className="h-11 w-full sm:w-auto"
-                  onClick={screen.takeProposal}
-                >
-                  {t('signup.setup.useProposal')}
-                </Button>
-              </Notice>
-            )}
-            <p id={CREATE_ELEMENT_IDS.slugHint} className="min-w-0 break-words text-sm text-muted-foreground">
-              {t('signup.setup.slugHint', { slug: screen.slug })}
-            </p>
-            <div role="status" aria-atomic={false} className="text-sm">
-              <Rule id={CREATE_ELEMENT_IDS.slugRule} met={slugFits(screen.slug)}>
-                {t('signup.setup.slugRule')}
-              </Rule>
-            </div>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor={CREATE_FIELD_IDS.TYPE_MISSING}>{t('signup.setup.type')}</Label>
-            <Input
-              id={CREATE_FIELD_IDS.TYPE_MISSING}
-              name="organization-type"
-              maxLength={NAME_MAX_LENGTH}
-              value={screen.organizationType}
-              onChange={screen.typeInput}
-              aria-invalid={refused(TYPE_MISSING)}
-              aria-describedby={describedBy(TYPE_MISSING, CREATE_ELEMENT_IDS.typeHint)}
-              className="h-11"
-            />
-            <p id={CREATE_ELEMENT_IDS.typeHint} className="text-sm text-muted-foreground">
-              {t('signup.setup.typeHint')}
-            </p>
           </div>
           <TimezoneField screen={screen} describedBy={describedBy(TIMEZONE_UNCONFIRMED, CREATE_ELEMENT_IDS.timezoneHint)} />
           <div className="grid gap-2">
@@ -193,29 +124,6 @@ export function CreateOrganizationForm({
               </div>
             </div>
           </fieldset>
-        </CardContent>
-      </Card>
-      <Card className="w-full min-w-0">
-        <CardHeader>
-          <CardTitle asChild>
-            <h2>{t('signup.setup.adminHeading')}</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-5">
-          <div className="grid gap-2">
-            <Label htmlFor={CREATE_FIELD_IDS.ADMIN_NAME_MISSING}>{t('signup.setup.adminName')}</Label>
-            <Input
-              id={CREATE_FIELD_IDS.ADMIN_NAME_MISSING}
-              name="admin-name"
-              autoComplete="name"
-              maxLength={NAME_MAX_LENGTH}
-              value={screen.adminName}
-              onChange={screen.adminNameInput}
-              aria-invalid={refused(ADMIN_NAME_MISSING)}
-              aria-describedby={describedBy(ADMIN_NAME_MISSING)}
-              className="h-11"
-            />
-          </div>
           <div className="grid gap-2">
             <Label htmlFor={CREATE_FIELD_IDS.ALLOWANCE_INVALID}>{t('signup.setup.allowance')}</Label>
             <Input

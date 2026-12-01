@@ -18,7 +18,7 @@ import { expect, test } from '../../utils/custom-fixtures.ts';
  * or presses a link that was never issued. Written unrun: CI is its first run.
  */
 
-test('bare Prijava offers a new organization, and an organization’s own link never does', async ({ page, loginPage, fixture }) => {
+test('bare Prijava offers signing up for yourself, and an organization’s own link never does', async ({ page, loginPage, fixture }) => {
   await loginPage.goto();
   await expect(loginPage.registerLink).toBeVisible();
 
@@ -187,41 +187,33 @@ async function signUpAndConfirm(page: Page, loginPage: LoginPage, address: strin
   await expect(loginPage.heading(hr.signup.setup.heading)).toBeVisible();
 }
 
-test('a mailed signup link sets the password, and step 1 founds the organization (story 19.3)', async ({ page, loginPage, hourBandsPage }) => {
+test('a mailed signup link sets the password, and step 1 founds a personal account (stories 19.3, 22.1)', async ({ page, loginPage, hourBandsPage }) => {
   const address = `e2e-found-${randomUUID()}@example.com`;
   const { setup } = hr.signup;
   try {
     await signUpAndConfirm(page, loginPage, address);
 
-    // Step 1: no app shell, the signed-in address named (C9), nothing pre-filled.
+    // Step 1, *Tvoji podaci* (UX-DR86): no app shell, the signed-in address
+    // named (C9), nothing pre-filled, and no organization name, slug or type.
     await expect(page).toHaveURL(/\/postavljanje/);
     await expect(loginPage.text(hr.signup.confirm.confirmed)).toBeVisible();
     await expect(loginPage.text(fill(setup.signedInAs, { email: address }))).toBeVisible();
     await expect(loginPage.navigation).toHaveCount(0);
-    for (const label of [setup.name, setup.slug, setup.type, setup.adminName, setup.allowance, setup.leaveDay, setup.leaveMonth]) {
+    for (const label of [setup.adminName, setup.allowance, setup.leaveDay, setup.leaveMonth]) {
       await expect(loginPage.setupField(label)).toHaveValue('');
     }
 
     // Refused on the page, with nothing sent.
     await loginPage.setupSubmit.click();
-    await expect(loginPage.alert).toContainText(setup.error.name);
+    await expect(loginPage.alert).toContainText(setup.error.adminName);
     await expect(loginPage.alert).toContainText(setup.error.timezone);
 
-    // The slug follows the name until it is edited.
-    await loginPage.setupField(setup.name).fill('Tvrtka Primjer');
-    await expect(loginPage.setupField(setup.slug)).toHaveValue('tvrtka-primjer');
-
-    await loginPage.fillSetup({ name: 'Tvrtka Primjer', slug: `e2e-${randomUUID().slice(0, 8)}` });
+    await loginPage.fillSetup();
     await loginPage.setupSubmit.click();
 
-    // ORGANIZATION_CREATED: refreshed, claimed, and on setup's step 2 (story
-    // 19.4, D2): the rail says where setup is, and nothing is set yet.
-    await expect(page).toHaveURL('/postavljanje/satni-pojasi');
-    await expect(loginPage.heading(hr.onboarding.step.hourBands)).toBeVisible();
-    await expect(loginPage.setupSkipLink).toBeVisible();
-
-    // Out of setup, to Danas, where the card resumes it: five steps left.
-    await loginPage.setupExitLink.click();
+    // ORGANIZATION_CREATED: refreshed, claimed, and on *Danas* (story 22.1,
+    // AD-24 as amended: a personal account is not sent to steps 2-7). Until
+    // 22.3 the card still offers setup: five steps left.
     await expect(page).toHaveURL('/danas');
     await expect(loginPage.heading(hr.nav.danas)).toBeVisible();
     await expect(loginPage.onboardingCardTitle(plural(hr.onboarding.card.title, 5))).toBeVisible();
@@ -243,23 +235,6 @@ test('a mailed signup link sets the password, and step 1 founds the organization
     await page.reload();
     await expect(loginPage.heading(hr.nav.danas)).toBeVisible();
     await expect(loginPage.onboardingCardTitle(plural(hr.onboarding.card.title, 4))).toHaveCount(0);
-  } finally {
-    await removeSignup(address);
-  }
-});
-
-test('a taken slug is answered with a proposal, and the typed slug is kept (story 19.3, B6)', async ({ page, loginPage, fixture }) => {
-  const address = `e2e-taken-${randomUUID()}@example.com`;
-  const { setup } = hr.signup;
-  try {
-    await signUpAndConfirm(page, loginPage, address);
-    await loginPage.fillSetup({ name: 'Tvrtka Primjer', slug: fixture.slug });
-    await loginPage.setupSubmit.click();
-
-    await expect(loginPage.text(setup.slugUnavailable.split('{proposal}')[0] ?? '', { exact: false })).toBeVisible();
-    await expect(loginPage.setupField(setup.slug)).toHaveValue(fixture.slug);
-    await loginPage.setupUseProposal.click();
-    await expect(loginPage.setupField(setup.slug)).not.toHaveValue(fixture.slug);
   } finally {
     await removeSignup(address);
   }
@@ -324,7 +299,7 @@ test('a deep link opened before founding is where founding lands (story 19.3, D7
     await expect(page).toHaveURL(/\/postavljanje\?povratak=%2Fkalendar/);
     await expect(loginPage.heading(hr.signup.setup.heading)).toBeVisible();
 
-    await loginPage.fillSetup({ name: 'Tvrtka Primjer', slug: `e2e-${randomUUID().slice(0, 8)}` });
+    await loginPage.fillSetup();
     await loginPage.setupSubmit.click();
     await expect(page).toHaveURL('/kalendar');
   } finally {

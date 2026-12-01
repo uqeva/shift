@@ -5,6 +5,7 @@
 - **Mode:** batch, unattended. The founder decided the scope on 2026-12-01 and asked for no questions, so each product choice is recorded as a decision with its rationale. The ones the founder may want to change are in §6 (P-1 to P-13), each with a recommended default that stands for planning.
 - **Scope classification:** Moderate. One new epic (22, six stories), FR-117 to FR-122 in the PRD (§5.29), engine rule R17 (R6.3 amended), AD-29 in the spine with amendments to AD-21, AD-23, AD-24 and AD-28, two rows in `SECURITY-REVIEW-EPIC-19.md` section H. Nothing shipped changes for an operator-provisioned organization.
 - **Status:** scope decided by the founder on 2026-12-01. The planning changes are applied on branch `docs/correct-course-personal-plan`. **Production (20.9) comes right after this epic.**
+- **Decision status (2026-12-01):** the founder **accepted P-1 to P-13 at their recommended defaults** (§6), recorded with story 22.1. None is open; each story applies the ones it names.
 
 ---
 
@@ -129,7 +130,7 @@ Old → new for epic 19's story text: none is rewritten (epic 19 is done). Its b
   - section H is complete except the founder's go; then 20.9 stands production up.
 - **After epic 22:** 20.9 (production), then, on the founder's go, H 6 opens production signup for personal accounts and `LANDING_SIGNUP_URL` is set.
 
-## 6. Founder-decidable items (recommended defaults stand for planning)
+## 6. Founder-decidable items (recommended defaults ACCEPTED by the founder, 2026-12-01)
 
 | # | Decision | Recommended default | Alternative |
 |---|---|---|---|

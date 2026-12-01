@@ -1667,6 +1667,64 @@ never appears on a command line:
 To remove it, run §7.5's two deletes with `dvd-mladost` in place of
 `dvd-demo`.
 
+### 7.7 Turning a personal account into an organization (story 22.1)
+
+Self-service signup founds only a **personal account** (AD-29, migration
+`0086`): an organization of one, `organizations.personal = true`, whose one
+member is its own admin. The database refuses a second member and any team
+there (`PERSONAL_ACCOUNT_SINGLE`). Organizations that are not personal come only
+from this section's provisioning script.
+
+**When to use it.** A person with a personal account gets in touch
+(*Za tvrtke i organizacije: javi nam se*) because their workplace wants Smjenko
+for everyone, and the founder agrees to give them an organization. Converting
+keeps every row they entered and keeps them its admin; from then on they add
+people and teams as any admin does. Never convert without that request: the
+conversion is one-way, and **nothing turns an organization into a personal
+account**.
+
+A personal account's slug is `o-` and twelve characters, shown nowhere in the
+product. Find it from the address the person wrote from, and check it is the
+one account you mean:
+
+```sql
+select o.slug, o.name, m.email
+  from public.organizations as o
+  join public.members as m on m.organization_id = o.id and m.role = 'admin'
+ where o.personal and lower(m.email) = lower('<the address they wrote from>');
+```
+
+Then run, as the operator:
+
+```bash
+PGOPTIONS="-c shift.organization_slug=<slug>" \
+  psql -v ON_ERROR_STOP=1 "<the stack's database URL over the tailnet>" -f supabase/operator/convert-personal-account.sql
+```
+
+It sets `personal = false` and nothing else, in one statement, and 0061's
+trigger records it as one entry of the organization's history (*Osobni
+račun*). Its notice names the admin's address again, to check. It refuses a
+missing slug (`ORGANIZATION_SLUG_MISSING`), an unknown one
+(`ORGANIZATION_UNKNOWN`) and an organization that is already not personal
+(`ORGANIZATION_NOT_PERSONAL`), and then changes nothing. Organizations founded
+by signup before `0086` (staging only) are already not personal (P-2), so the
+script refuses them.
+
+**What the conversion keeps.** The organization keeps its name (the person's),
+its type (*Osobni račun*) and its generated slug. The admin renames the
+organization and edits its type on *Organizacija*. The slug becomes the domain
+of every sign-in the admin then issues (`<korisnik>@<slug>…`, AD-12), so if the
+organization wants a readable one, agree it with them and change it by hand
+before they add anyone, while the admin's own sign-in is still their email
+address.
+
+**Deploy order.** `0086` drops the eight-argument `create_organization`. An
+SPA built before story 22.1 calls that form and fails every founding with the
+neutral *Stvaranje trenutačno nije moguće*, and the 22.1 SPA cannot found on a
+database without `0086`. So, as for every migration the SPA depends on (§5),
+apply `0086` first and deploy the 22.1 SPA right after it. While the door is
+shut (production, until H 6), no founding is attempted in between.
+
 ---
 
 ## 8. CI/CD

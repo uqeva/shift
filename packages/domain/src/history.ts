@@ -206,6 +206,9 @@ export const HISTORY_FIELDS = [
   'carryOverFirstLeaveYear',
   // Story 19.4 (0074): the onboarding card's dismissal, a field like every setting.
   'onboardingDismissed',
+  // Story 22.1 (0086): whether the organization is a personal account. Only
+  // the operator changes it (true to false), so its one entry is the conversion.
+  'personal',
   'username',
   'email',
   'role',
@@ -454,6 +457,7 @@ const FIELD_OF_COLUMN: Readonly<Record<string, readonly [HistoryField, FieldType
   carry_over_expiry_day: ['carryOverExpiryDay', 'number'],
   carry_over_first_leave_year: ['carryOverFirstLeaveYear', 'number'],
   onboarding_dismissed: ['onboardingDismissed', 'boolean'],
+  personal: ['personal', 'boolean'],
   username: ['username', 'text'],
   email: ['email', 'text'],
   role: ['role', 'enum'],

@@ -66,6 +66,7 @@ import {
   PASSWORD_FLAG_NOT_CLEARED,
   PASSWORD_NOT_APPLIED,
   PASSWORD_RESET,
+  PERSONAL_ACCOUNT_SINGLE,
   PAYLOAD_INVALID,
   USERNAME_CHANGED,
   USERNAME_INVALID,
@@ -1521,6 +1522,27 @@ describe('createUser: an account and the row that gives it an organization', () 
 
     expect(reply).toEqual({ status: 403, body: { code: NOT_AN_ADMIN } });
     expect(accounts.log.deleted, 'the orphaned account was left able to sign in').toEqual([ACCOUNT]);
+  });
+
+  it('DELETES the account when a personal account refuses a second member, and says so (story 22.1, 0086)', async () => {
+    // AD-29: the database refuses any member but the Founding Admin in a
+    // personal organization (P0001 `PERSONAL_ACCOUNT_SINGLE`). The account
+    // GoTrue just created must not survive the refusal.
+    const accounts = accountsThat();
+    const caller = callerThat({
+      reads: SLUG_READ,
+      insert: { data: null, error: { code: 'P0001', message: PERSONAL_ACCOUNT_SINGLE } },
+    });
+
+    const reply = await createUser({ privileged: accounts.client, caller: caller.client }, creation());
+
+    expect(reply).toEqual({ status: 409, body: { code: PERSONAL_ACCOUNT_SINGLE } });
+    expect(accounts.log.deleted, 'the orphaned account was left able to sign in').toEqual([ACCOUNT]);
+    // Only that message: another P0001 is no refusal of 0086's.
+    expect(membersRefusal({ code: 'P0001', message: 'SOMETHING_ELSE' }).body).toEqual({ code: OPERATION_FAILED });
+    // The message the migration raises, word for word.
+    const migration = readFileSync(join(repoRoot, 'supabase', 'migrations', '0086_personal_accounts.sql'), 'utf8');
+    expect(migration).toMatch(new RegExp(`errcode = 'P0001',\\s+message = '${PERSONAL_ACCOUNT_SINGLE}',`));
   });
 
   it('maps a duplicate username on the row to the same code the address does', async () => {

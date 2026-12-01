@@ -3174,11 +3174,16 @@ describe('the access-control layer runs as the owner and hands that power to nob
     // STORY 19.3 (0071). AD-23's one definer founds an organization past the
     // insert policies no session has; C8's trigger on `auth.users` reads the
     // predicate in `private`, which GoTrue's role may not reach.
-    { name: 'create_organization', argumentCount: 8 },
+    // STORY 22.1 (0086): five arguments, the eight-argument form dropped.
+    { name: 'create_organization', argumentCount: 5 },
     { name: 'forget_password_on_confirmation', argumentCount: 0, schema: 'private' },
     // STORY 19.5 (0073). AD-25's housekeeping deletes `auth.users` rows, which
     // no session role may touch; pg_cron runs it as the migration role.
     { name: 'delete_abandoned_accounts', argumentCount: 0, schema: 'private' },
+    // STORY 22.1 (0086, AD-29). The refusals on `members` and `teams` read
+    // `organizations` through the predicate, never their own table.
+    { name: 'organization_is_personal', argumentCount: 1, schema: 'private' },
+    { name: 'refuse_write_into_personal_account', argumentCount: 0, schema: 'private' },
   ];
 
   it.skipIf(noDatabase).each(ACCESS_CONTROL_FUNCTIONS)(
@@ -3459,7 +3464,8 @@ describe('the access-control layer runs as the owner and hands that power to nob
     { name: 'reminder_starts_at', argumentCount: 1, expected: [], schema: 'private' },
     // STORY 19.3 (0071). `create_organization` is `authenticated`'s alone
     // (AD-23, D1); the timezone rule and C8's trigger function are nobody's.
-    { name: 'create_organization', argumentCount: 8, expected: ['authenticated'] },
+    // STORY 22.1 (0086): its five-argument successor, on the same terms.
+    { name: 'create_organization', argumentCount: 5, expected: ['authenticated'] },
     { name: 'is_known_timezone', argumentCount: 1, expected: [], schema: 'private' },
     { name: 'forget_password_on_confirmation', argumentCount: 0, expected: [], schema: 'private' },
     // STORY 17.3 (0072). The late bound is the claim's alone: nobody's.
@@ -3468,6 +3474,11 @@ describe('the access-control layer runs as the owner and hands that power to nob
     // nobody's: their callers are definers and pg_cron.
     { name: 'organization_live', argumentCount: 1, expected: [], schema: 'private' },
     { name: 'delete_abandoned_accounts', argumentCount: 0, expected: [], schema: 'private' },
+    // STORY 22.1 (0086, AD-29). The personal-account predicate and the
+    // refusal's trigger function are nobody's: their callers are the trigger
+    // and definers.
+    { name: 'organization_is_personal', argumentCount: 1, expected: [], schema: 'private' },
+    { name: 'refuse_write_into_personal_account', argumentCount: 0, expected: [], schema: 'private' },
   ];
 
   it.skipIf(noDatabase).each([
@@ -3734,14 +3745,15 @@ describe('the operator provisioning script', () => {
   });
 
   it.skipIf(noDatabase)(
-    'leaves a self-provisioned organization the same non-empty tables as an operator-provisioned one (story 19.3, AD-23)',
+    'leaves a personal account the same non-empty tables as an operator-provisioned organization (stories 19.3, 22.1; AD-23, AD-29)',
     async () => {
       // AD-23's test: `create_organization` writes exactly the operator
       // script's domain rows. Compared table by table over every public table
       // with an `organization_id`, so a row either path adds and the other
       // does not is found. Both organizations live only in this transaction.
+      // Since 0086 (story 22.1) the self-provisioned one is a PERSONAL
+      // account, with a generated slug: it is found by its founder.
       const slug = `${THROWAWAY_SLUG}-operator-twin`;
-      const selfSlug = `${THROWAWAY_SLUG}-self-twin`;
 
       await inRolledBackTransaction(async (client) => {
         await parameterize(client, { ...organizationParameters(slug), ...adminParameters });
@@ -3767,20 +3779,24 @@ describe('the operator provisioning script', () => {
         ]);
         await client.query('set local role authenticated');
         const { rows: answers } = await client.query<{ answer: { code: string } }>(
-          'select public.create_organization($1, $2, $3, $4, $5, $6, $7, $8) as answer',
-          [
-            'Provisioned Organization',
-            selfSlug,
-            'Provisioned Type',
-            'Europe/Zagreb',
-            1,
-            1,
-            'Provisioned Admin',
-            20,
-          ],
+          'select public.create_organization($1, $2, $3, $4, $5) as answer',
+          ['Provisioned Admin', 'Europe/Zagreb', 1, 1, 20],
         );
         await client.query('reset role');
         expect(answers[0]?.answer.code).toBe('ORGANIZATION_CREATED');
+        const { rows: founded } = await client.query<{ slug: string; personal: boolean }>(
+          'select slug, personal from public.organizations where founded_by = $1',
+          [founder],
+        );
+        const selfSlug = founded[0]?.slug ?? '';
+        expect(selfSlug).toMatch(/^o-[a-z0-9]{12}$/);
+        // The one difference AD-29 allows, and the operator's stays an organization.
+        expect(founded[0]?.personal).toBe(true);
+        const { rows: operatorFlag } = await client.query<{ personal: boolean }>(
+          'select personal from public.organizations where slug = $1',
+          [slug],
+        );
+        expect(operatorFlag[0]?.personal).toBe(false);
 
         const { rows: tables } = await client.query<{ name: string }>(
           `select c.relname as name

@@ -16,14 +16,14 @@ import {
 import { NO_ADDRESS, setupSearchOf } from '@/features/auth/services/signup';
 import { guardMemberRole } from '@/features/navigation/services/admin-guard';
 import { isAdministrator } from '@/features/navigation/services/role';
-import { FIRST_FRAME_STEP, STEP_SLUGS, STEP_TOTAL } from '@/features/onboarding/services/steps';
+import { FIRST_FRAME_STEP, STEP_SLUGS } from '@/features/onboarding/services/steps';
 import { t } from '@/lib/i18n';
 import { resolvedSession } from '@/lib/supabase/client';
 import { rootRoute } from '@/pages/__root';
 
 /**
  * `/postavljanje`, step 1 (story 19.3, UX-DR66, AD-23, AD-24): a claimless
- * EMAIL identity founds its organization here. No app shell: the Shift
+ * EMAIL identity founds its personal account here (story 22.1, UX-DR86). No app shell: the Shift
  * lockup, the signed-in address and *Odjava* (C9's evidence: the address is
  * named before anything is created), then the create-organization form.
  * Outside the app layout, because the layout's guard is what sends the
@@ -59,7 +59,7 @@ export function SetupScreen(): ReactNode {
       {holding.signOutFailed ? <Notice role="alert">{t('signup.setup.signOutError')}</Notice> : null}
       <div className="grid gap-2">
         <h1 className="font-heading text-2xl font-extrabold">{t('signup.setup.heading')}</h1>
-        <p className="text-muted-foreground">{t('signup.setup.lede', { total: STEP_TOTAL })}</p>
+        <p className="text-muted-foreground">{t('signup.setup.lede')}</p>
       </div>
       {potvrdeno === true ? <Notice role="status">{t('signup.confirm.confirmed')}</Notice> : null}
       <CreateOrganizationForm screen={screen} email={email} />

@@ -217,12 +217,12 @@ export class LoginPage extends BasePage {
     return this.page.getByLabel(hr.auth.setPassword.repeat, { exact: true });
   }
 
-  /** A field of `/postavljanje` step 1, by its label (story 19.3, UX-DR66). */
+  /** A field of `/postavljanje` step 1, by its label (story 19.3, UX-DR66; personal since 22.1, UX-DR86). */
   setupField(label: string): Locator {
     return this.page.getByLabel(label, { exact: true });
   }
 
-  /** *Stvori organizaciju*. */
+  /** *Stvori svoj račun*. */
   get setupSubmit(): Locator {
     return this.page.getByRole('button', { name: hr.signup.setup.submit, exact: true });
   }
@@ -232,17 +232,9 @@ export class LoginPage extends BasePage {
     return this.page.getByRole('button', { name: hr.signup.setup.timezoneConfirm, exact: true });
   }
 
-  /** *Koristi prijedlog*, after `SLUG_UNAVAILABLE`. */
-  get setupUseProposal(): Locator {
-    return this.page.getByRole('button', { name: hr.signup.setup.useProposal, exact: true });
-  }
-
   /** Fills step 1 with neutral values; the zone is confirmed, or chosen when the device names none. */
-  async fillSetup(values: { readonly name: string; readonly slug: string }): Promise<void> {
+  async fillSetup(): Promise<void> {
     const { setup } = hr.signup;
-    await this.setupField(setup.name).fill(values.name);
-    await this.setupField(setup.slug).fill(values.slug);
-    await this.setupField(setup.type).fill('Udruga');
     if (await this.setupConfirmZone.isVisible()) {
       await this.setupConfirmZone.click();
     } else {

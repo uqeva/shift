@@ -1007,7 +1007,9 @@ export const SCREENS = [
   // step 1's *Koristi prijedlog*, the zone's *Potvrdi* and *Odaberi drugu*,
   // and *Stvori organizaciju* (a signup's link takes the recovery form's
   // toggle and press, so `/potvrda` adds none).
-  { name: 'the signup screens', file: SIGNUP_SCREEN, expectedFields: 13, expectedButtons: 15 },
+  // STORY 22.1 (UX-DR86): TEN fields and FOURTEEN buttons: step 1 asks no
+  // organization name, slug or type, and offers no slug proposal.
+  { name: 'the signup screens', file: SIGNUP_SCREEN, expectedFields: 10, expectedButtons: 14 },
   { name: 'the not-found component', file: NOT_FOUND, expectedFields: 0, expectedButtons: 1 },
   // A148. ONE on the error screen: *Pokušaj ponovno*. It shows nothing of the
   // error itself, which the literal sweeps below hold it to.

@@ -13,20 +13,42 @@ import { FIXTURES, connect, inRolledBackTransaction, noDatabase, organizationId 
  * account founds its organization through `public.create_organization`
  * (0071), and the organization it founds is isolated as any other.
  *
+ * STORY 22.1 (AD-29, AD-23 as amended; Q29, Q32; P-1, P-2, P-6, P-10): since
+ * 0086 the definer takes five arguments and founds only a PERSONAL ACCOUNT
+ * (`personal = true`, the person's name, the pinned type, a generated slug),
+ * and the database refuses a second member and any team in one
+ * (`PERSONAL_ACCOUNT_SINGLE`), until the operator converts it.
+ *
  * DB-CONNECTING, and written UNRUN (the STRICT DATABASE RULE): CI's fresh
  * stack is its first run. Every case but the race runs in one rolled-back
  * transaction; the race commits on two connections and deletes what it made.
  * Every scene that writes `auth.users`, `signup_settings` or past a policy is
  * built as the OWNER, before the case's first `actAs`. Each expected code and
- * message is 0071's own `raise` or constraint.
+ * message is 0086's (or 0071's) own `raise` or constraint, or the operator
+ * script's.
  */
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const PILOT = FIXTURES[0];
 const OTHER = FIXTURES[1];
 
-const SIGNATURE = 'public.create_organization(text, text, text, text, integer, integer, text, integer)';
-const CALL = 'select public.create_organization($1, $2, $3, $4, $5, $6, $7, $8) as answer';
+const SIGNATURE = 'public.create_organization(text, text, integer, integer, integer)';
+const CALL = 'select public.create_organization($1, $2, $3, $4, $5) as answer';
+
+/** 0086's type for a personal account, `hr.json`'s (the scaffold pins the two equal). */
+const PERSONAL_TYPE = (
+  JSON.parse(readFileSync(join(repoRoot, 'apps', 'web', 'src', 'lib', 'i18n', 'locales', 'hr.json'), 'utf8')) as {
+    signup: { setup: { personalType: string } };
+  }
+).signup.setup.personalType;
+
+const operatorScript = (name: string): string => readFileSync(join(repoRoot, 'supabase', 'operator', name), 'utf8');
+
+/** The operator's conversion, as the owner, inside the case's transaction (DEPLOY.md §7.7). */
+async function convert(client: Client, slug: string): Promise<void> {
+  await client.query("select set_config('shift.organization_slug', $1, true)", [slug]);
+  await client.query(operatorScript('convert-personal-account.sql'));
+}
 
 const TIMEZONES = JSON.parse(readFileSync(join(repoRoot, 'test', 'fixtures', 'known-timezones.json'), 'utf8')) as {
   accepted: string[];
@@ -34,32 +56,26 @@ const TIMEZONES = JSON.parse(readFileSync(join(repoRoot, 'test', 'fixtures', 'kn
 };
 
 interface Input {
-  name: string | null;
-  slug: string | null;
-  type: string | null;
+  admin: string | null;
   timezone: string | null;
   month: number | null;
   day: number | null;
-  admin: string | null;
   allowance: number | null;
 }
 
 function input(overrides: Partial<Input> = {}): Input {
   return {
-    name: 'Tvrtka Primjer',
-    slug: `tvrtka-${randomUUID().slice(0, 8)}`,
-    type: 'Udruga',
+    admin: '  Ivana Horvat ',
     timezone: 'Europe/Zagreb',
     month: 1,
     day: 1,
-    admin: 'Ivana Horvat',
     allowance: 20,
     ...overrides,
   };
 }
 
 function parameters(value: Input): unknown[] {
-  return [value.name, value.slug, value.type, value.timezone, value.month, value.day, value.admin, value.allowance];
+  return [value.admin, value.timezone, value.month, value.day, value.allowance];
 }
 
 /** A signup's account as the OWNER: confirmed by default, an email identity's address. */
@@ -158,15 +174,17 @@ describe('create_organization: who may call it (D1, D2)', () => {
         [SIGNATURE],
       );
       expect(rows[0]?.names).toEqual([
-        'p_name',
-        'p_slug',
-        'p_organization_type',
+        'p_admin_name',
         'p_timezone',
         'p_leave_year_start_month',
         'p_leave_year_start_day',
-        'p_admin_name',
         'p_admin_leave_allowance_days',
       ]);
+      // Story 22.1: the eight-argument form is gone, so PostgREST has one candidate.
+      const { rows: forms } = await client.query<{ n: number }>(
+        "select count(*)::int as n from pg_proc where proname = 'create_organization' and pronamespace = 'public'::regnamespace",
+      );
+      expect(forms[0]?.n).toBe(1);
       expect(rows[0]?.definer).toBe(true);
       expect(rows[0]?.config).toContain('search_path=""');
       expect(rows[0]).toMatchObject({ anon: false, authenticated: true, service: false, public: false });
@@ -188,7 +206,21 @@ describe('create_organization: who may call it (D1, D2)', () => {
         "select has_column_privilege('authenticated', 'public.organizations', 'founded_by', 'update') as writable",
       );
       expect(founded[0]?.writable).toBe(false);
-      for (const name of ['is_known_timezone(text)', 'forget_password_on_confirmation()']) {
+      // Story 22.1 (AD-29): nor on `personal`; only the definer and the operator write it.
+      // (INSERT stays the table-level default, refused by row level security:
+      // `organizations` has no insert policy.)
+      const { rows: personal } = await client.query<{ writable: boolean; policies: number }>(
+        `select has_column_privilege('authenticated', 'public.organizations', 'personal', 'update') as writable,
+                (select count(*)::int from pg_policies
+                  where schemaname = 'public' and tablename = 'organizations' and cmd in ('INSERT', 'ALL')) as policies`,
+      );
+      expect(personal[0]).toEqual({ writable: false, policies: 0 });
+      for (const name of [
+        'is_known_timezone(text)',
+        'forget_password_on_confirmation()',
+        'organization_is_personal(uuid)',
+        'refuse_write_into_personal_account()',
+      ]) {
         const { rows: grants } = await client.query<{ any: boolean }>(
           `select has_function_privilege('anon', $1::regprocedure, 'execute')
                or has_function_privilege('authenticated', $1::regprocedure, 'execute')
@@ -251,16 +283,15 @@ describe('create_organization: who may call it (D1, D2)', () => {
 
 describe('create_organization: the input (D10), refused before anything is counted', () => {
   it.skipIf(noDatabase).each([
-    { field: 'name', overrides: { name: ' \t ' } },
-    { field: 'name', overrides: { name: 'a'.repeat(101) } },
-    { field: 'slug', overrides: { slug: 'Tvrtka' } },
-    { field: 'slug', overrides: { slug: 'a--b' } },
-    { field: 'organization_type', overrides: { type: null } },
+    { field: 'admin_name', overrides: { admin: ' \t ' } },
+    { field: 'admin_name', overrides: { admin: 'a'.repeat(101) } },
+    { field: 'admin_name', overrides: { admin: '' } },
+    { field: 'admin_name', overrides: { admin: null } },
     { field: 'leave_year_start', overrides: { day: 29 } },
     { field: 'leave_year_start', overrides: { month: null } },
-    { field: 'admin_name', overrides: { admin: '' } },
     { field: 'admin_leave_allowance_days', overrides: { allowance: -1 } },
     { field: 'admin_leave_allowance_days', overrides: { allowance: 40000 } },
+    { field: 'admin_leave_allowance_days', overrides: { allowance: null } },
   ] as { field: string; overrides: Partial<Input> }[])('refuses $field ($overrides)', async ({ field, overrides }) => {
     await inRolledBackTransaction(async (client) => {
       await door(client);
@@ -309,11 +340,15 @@ describe('create_organization: the limits are returned, and their attempt commit
 
   it.skipIf(noDatabase)('answers TRY_LATER past the account’s attempts, and at the 24-hour ceiling', async () => {
     await inRolledBackTransaction(async (client) => {
-      await door(client, { perAccount: 1 });
+      // The first attempt meets a shut door (counted); with the door open the
+      // second is over the account's limit of one.
+      await door(client, { open: false, perAccount: 1 });
       const founder = await account(client);
       await actAs(client, founder.id);
-      // The first attempt is a taken slug (counted); the second is over the limit.
-      expect(await create(client, input({ slug: PILOT.slug }))).toMatchObject({ answer: { code: 'SLUG_UNAVAILABLE' } });
+      expect(await create(client, input())).toEqual({ answer: { code: 'TRY_LATER' } });
+      await actAsOwner(client);
+      await door(client, { perAccount: 1 });
+      await actAs(client, founder.id);
       expect(await create(client, input())).toEqual({ answer: { code: 'TRY_LATER' } });
       await actAsOwner(client);
       expect(await attempts(client, founder.id)).toBe(2);
@@ -330,23 +365,33 @@ describe('create_organization: the limits are returned, and their attempt commit
   });
 });
 
-describe('create_organization: the slug (B6)', () => {
-  it.skipIf(noDatabase)('answers a taken and a reserved slug alike, with a free proposal, and counts both', async () => {
+describe('create_organization: the slug is generated, and no caller sends or sees it (story 22.1, AD-23 as amended)', () => {
+  it.skipIf(noDatabase)('writes `o-` and twelve of [a-z0-9], answers no slug, and never SLUG_UNAVAILABLE', async () => {
     await inRolledBackTransaction(async (client) => {
       await door(client);
-      const founder = await account(client);
-      await actAs(client, founder.id);
-
-      const taken = await create(client, input({ slug: PILOT.slug }));
-      const reserved = await create(client, input({ slug: 'admin' }));
-      expect(taken).toEqual({ answer: { code: 'SLUG_UNAVAILABLE', proposal: `${PILOT.slug}-2` } });
-      expect(reserved).toEqual({ answer: { code: 'SLUG_UNAVAILABLE', proposal: 'admin-2' } });
-      expect(Object.keys('answer' in taken ? taken.answer : {}).sort()).toEqual(
-        Object.keys('answer' in reserved ? reserved.answer : {}).sort(),
-      );
+      const first = await account(client);
+      const second = await account(client);
+      await actAs(client, first.id);
+      const one = await create(client, input());
       await actAsOwner(client);
-      expect(await attempts(client, founder.id)).toBe(2);
-      // The reserved slugs cannot be provisioned either.
+      await actAs(client, second.id);
+      const two = await create(client, input());
+      await actAsOwner(client);
+
+      for (const answer of [one, two]) {
+        expect('answer' in answer ? Object.keys(answer.answer).sort() : []).toEqual(['code', 'organizationId']);
+        expect(answer).toMatchObject({ answer: { code: 'ORGANIZATION_CREATED' } });
+      }
+      const { rows } = await client.query<{ slug: string }>(
+        'select slug from public.organizations where founded_by = any($1::uuid[]) order by slug',
+        [[first.id, second.id]],
+      );
+      expect(rows).toHaveLength(2);
+      for (const { slug } of rows) expect(slug).toMatch(/^o-[a-z0-9]{12}$/);
+      // Two people with one name found two accounts.
+      expect(rows[0]?.slug).not.toBe(rows[1]?.slug);
+
+      // The reserved slugs still cannot be provisioned (0071's check, kept for the operator).
       await client.query('savepoint reserved');
       await expect(
         client.query(
@@ -355,26 +400,6 @@ describe('create_organization: the slug (B6)', () => {
         ),
       ).rejects.toMatchObject({ code: '23514', constraint: 'organizations_slug_not_reserved' });
       await client.query('rollback to savepoint reserved');
-    });
-  });
-
-  it.skipIf(noDatabase)('proposes the next free suffix, and a random one when -2 … -9 are taken', async () => {
-    await inRolledBackTransaction(async (client) => {
-      await door(client);
-      const base = `zauzeto-${randomUUID().slice(0, 6)}`;
-      for (const slug of [base, ...Array.from({ length: 8 }, (_, index) => `${base}-${String(index + 2)}`)]) {
-        await client.query(
-          `insert into public.organizations (slug, name, organization_type, timezone, locale, leave_year_start_month, leave_year_start_day)
-           values ($1, 'Zauzeto', 'Tip', 'Europe/Zagreb', 'hr', 1, 1)`,
-          [slug],
-        );
-      }
-      const founder = await account(client);
-      await actAs(client, founder.id);
-      const answer = await create(client, input({ slug: base }));
-      expect(answer).toMatchObject({ answer: { code: 'SLUG_UNAVAILABLE' } });
-      const proposal = 'answer' in answer ? String(answer.answer['proposal']) : '';
-      expect(proposal).toMatch(new RegExp(`^${base}-[a-z0-9]{4}$`));
     });
   });
 });
@@ -387,7 +412,7 @@ describe('create_organization: the organization it founds (D5 of the checklist, 
       const value = input();
       await actAs(client, founder.id);
       const created = await create(client, value);
-      expect(created).toMatchObject({ answer: { code: 'ORGANIZATION_CREATED', slug: value.slug } });
+      expect(created).toMatchObject({ answer: { code: 'ORGANIZATION_CREATED' } });
       const organization = 'answer' in created ? String(created.answer['organizationId']) : '';
       // A second call: the account has its row now.
       expect(await create(client, input())).toEqual(NOT_CREATABLE);
@@ -395,19 +420,21 @@ describe('create_organization: the organization it founds (D5 of the checklist, 
 
       const { rows: org } = await client.query<Record<string, unknown>>(
         `select slug, name, organization_type, timezone, locale, leave_year_start_month, leave_year_start_day,
-                founded_by::text, short_name, description, address, contact_email
+                founded_by::text, personal, short_name, description, address, contact_email
            from public.organizations where id = $1`,
         [organization],
       );
+      // Story 22.1: a personal account, named after the person, with 0086's type.
       expect(org[0]).toEqual({
-        slug: value.slug,
-        name: 'Tvrtka Primjer',
-        organization_type: 'Udruga',
+        slug: expect.stringMatching(/^o-[a-z0-9]{12}$/) as unknown,
+        name: 'Ivana Horvat',
+        organization_type: PERSONAL_TYPE,
         timezone: 'Europe/Zagreb',
         locale: 'hr',
         leave_year_start_month: 1,
         leave_year_start_day: 1,
         founded_by: founder.id,
+        personal: true,
         short_name: null,
         description: null,
         address: null,
@@ -583,6 +610,12 @@ describe('the onboarding dismissal is its own admin’s alone (0074, story 19.4 
 
       // A member-role colleague of the founded organization, inserted as the
       // owner the way `create_organization` names an email identity's account.
+      // Story 22.1: a personal account holds one person, so the operator
+      // converts it first (DEPLOY.md §7.7).
+      const { rows: slugs } = await client.query<{ slug: string }>('select slug from public.organizations where id = $1', [
+        organization,
+      ]);
+      await convert(client, slugs[0]?.slug ?? '');
       const colleague = await account(client);
       await client.query("select set_config('shift.founding_account', $1, true)", [colleague.id]);
       await client.query(
@@ -618,6 +651,197 @@ describe('the onboarding dismissal is its own admin’s alone (0074, story 19.4 
       );
       expect(rows[0]?.onboarding_dismissed).toBe(false);
     });
+  });
+});
+
+describe('a personal account holds one person (0086, story 22.1, AD-29, Q32)', () => {
+  /** The case's personal account, founded as the definer founds it; its id, slug and founder. */
+  async function personalAccount(client: Client): Promise<{ id: string; slug: string; founder: string }> {
+    await door(client);
+    const founder = await account(client);
+    await actAs(client, founder.id);
+    const created = await create(client, input());
+    await actAsOwner(client);
+    const id = 'answer' in created ? String(created.answer['organizationId']) : '';
+    const { rows } = await client.query<{ slug: string }>('select slug from public.organizations where id = $1', [id]);
+    return { id, slug: rows[0]?.slug ?? '', founder: founder.id };
+  }
+
+  async function refusal(client: Client, sql: string, values: unknown[]): Promise<{ code: string; message: string; detail?: string } | null> {
+    await client.query('savepoint write');
+    try {
+      await client.query(sql, values);
+      await client.query('release savepoint write');
+      return null;
+    } catch (cause) {
+      await client.query('rollback to savepoint write');
+      const { code, message, detail } = cause as { code?: string; message?: string; detail?: string };
+      return { code: code ?? '', message: message ?? '', ...(detail === undefined ? {} : { detail }) };
+    }
+  }
+
+  const SINGLE = { code: 'P0001', message: 'PERSONAL_ACCOUNT_SINGLE', detail: 'PERSONAL_ACCOUNT_SINGLE' };
+  const MEMBER_INSERT = `insert into public.members (organization_id, auth_user_id, name, username, role, leave_allowance_days)
+                         values ($1, $2, 'Druga osoba', $3, 'member_role', 20)`;
+  // As `authenticated`: 0009 grants INSERT on these two columns only, and
+  // `created_by` defaults to `auth.uid()`. The owner names `created_by` (no uid).
+  const TEAM_INSERT = 'insert into public.teams (organization_id, name) values ($1, $2)';
+  const OWNER_TEAM_INSERT = 'insert into public.teams (organization_id, name, created_by) values ($1, $2, $3)';
+  const NOT_ALLOWED = { code: '42501', message: 'new row violates row-level security policy for table "teams"' };
+
+  it.skipIf(noDatabase)('reads every existing organization as not personal: the migration converted nothing (P-2)', async () => {
+    const client = await connect();
+    try {
+      for (const fixture of FIXTURES) {
+        const { rows } = await client.query<{ personal: boolean }>('select personal from public.organizations where slug = $1', [
+          fixture.slug,
+        ]);
+        expect(rows[0]?.personal, fixture.slug).toBe(false);
+      }
+    } finally {
+      await client.end();
+    }
+  });
+
+  it.skipIf(noDatabase)('refuses its own admin a second member and a team, with one code', async () => {
+    await inRolledBackTransaction(async (client) => {
+      // EVERY SCENE AS THE OWNER, before the first `actAs`.
+      const personal = await personalAccount(client);
+      const other = await account(client, { address: `druga.<id>@${personal.slug}.shift.invalid` });
+
+      await actAs(client, personal.founder, { organization_id: personal.id });
+      expect(await refusal(client, MEMBER_INSERT, [personal.id, other.id, `druga.${other.id}`])).toEqual(SINGLE);
+      expect(await refusal(client, TEAM_INSERT, [personal.id, 'Tim A'])).toEqual(SINGLE);
+      await actAsOwner(client);
+
+      const { rows } = await client.query<{ members: number; teams: number }>(
+        `select (select count(*)::int from public.members where organization_id = $1) as members,
+                (select count(*)::int from public.teams where organization_id = $1) as teams`,
+        [personal.id],
+      );
+      expect(rows[0]).toEqual({ members: 1, teams: 0 });
+    });
+  });
+
+  it.skipIf(noDatabase)('refuses the owner too, and a member insert under another account’s founding setting', async () => {
+    await inRolledBackTransaction(async (client) => {
+      const personal = await personalAccount(client);
+      const other = await account(client, { address: `druga.<id>@${personal.slug}.shift.invalid` });
+
+      // Past every policy: the trigger is the rule.
+      expect(await refusal(client, MEMBER_INSERT, [personal.id, other.id, `druga.${other.id}`])).toEqual(SINGLE);
+      expect(await refusal(client, OWNER_TEAM_INSERT, [personal.id, 'Tim A', personal.founder])).toEqual(SINGLE);
+      // The founding setting names the row's own account only; another's does not pass.
+      await client.query("select set_config('shift.founding_account', $1, true)", [personal.founder]);
+      expect(await refusal(client, MEMBER_INSERT, [personal.id, other.id, `druga.${other.id}`])).toEqual(SINGLE);
+      await client.query("select set_config('shift.founding_account', '', true)");
+    });
+  });
+
+  it.skipIf(noDatabase)('refuses a stranger in the insert policy’s words, so it learns nothing about the account', async () => {
+    await inRolledBackTransaction(async (client) => {
+      const personal = await personalAccount(client);
+      const pilot = await organizationId(client, PILOT.slug);
+      const { rows: admins } = await client.query<{ auth_user_id: string }>(
+        'select auth_user_id::text from public.members where organization_id = $1 and username = $2',
+        [pilot, PILOT.admin],
+      );
+      const pilotAdmin = admins[0]?.auth_user_id ?? '';
+      expect(pilotAdmin).not.toBe('');
+      const other = await account(client, { address: `druga.<id>@${personal.slug}.shift.invalid` });
+      // The same team insert into another tenant's operator organization: the policy's own refusal.
+      const { rows: others } = await client.query<{ id: string }>('select id::text from public.organizations where slug = $1', [
+        OTHER?.slug ?? '',
+      ]);
+
+      await actAs(client, pilotAdmin, { organization_id: pilot });
+      const team = await refusal(client, TEAM_INSERT, [personal.id, 'Tim A']);
+      const control = await refusal(client, TEAM_INSERT, [others[0]?.id ?? '', 'Tim A']);
+      const member = await refusal(client, MEMBER_INSERT, [personal.id, other.id, `druga.${other.id}`]);
+      await actAsOwner(client);
+      // The personal account and an organization answer alike.
+      expect(team).toEqual(NOT_ALLOWED);
+      expect(control).toEqual(NOT_ALLOWED);
+      expect(member?.code).toBe('42501');
+      expect(member?.message).not.toContain('PERSONAL_ACCOUNT_SINGLE');
+    });
+  });
+
+  it.skipIf(noDatabase)('leaves an operator-provisioned organization’s writes as they were (Q32)', async () => {
+    await inRolledBackTransaction(async (client) => {
+      const pilot = await organizationId(client, PILOT.slug);
+      const { rows: admins } = await client.query<{ auth_user_id: string }>(
+        'select auth_user_id::text from public.members where organization_id = $1 and username = $2',
+        [pilot, PILOT.admin],
+      );
+      const pilotAdmin = admins[0]?.auth_user_id ?? '';
+      const other = await account(client, { address: `nova.<id>@${PILOT.slug}.shift.invalid` });
+
+      await actAs(client, pilotAdmin, { organization_id: pilot });
+      expect(await refusal(client, TEAM_INSERT, [pilot, `Tim ${randomUUID().slice(0, 6)}`])).toBeNull();
+      expect(await refusal(client, MEMBER_INSERT, [pilot, other.id, `nova.${other.id}`])).toBeNull();
+      await actAsOwner(client);
+    });
+  });
+
+  it.skipIf(noDatabase)('converts by slug once, in one history entry, and then behaves as any organization (P-10)', async () => {
+    await inRolledBackTransaction(async (client) => {
+      const personal = await personalAccount(client);
+
+      await convert(client, personal.slug);
+      const { rows } = await client.query<{ personal: boolean }>('select personal from public.organizations where id = $1', [
+        personal.id,
+      ]);
+      expect(rows[0]?.personal).toBe(false);
+      // 0061 records it: one UPDATE of the organization, naming the flag.
+      const { rows: events } = await client.query<{ was: string | null; now: string | null }>(
+        `select old_row ->> 'personal' as was, new_row ->> 'personal' as now from public.audit_events
+          where organization_id = $1 and table_name = 'organizations' and operation = 'UPDATE'`,
+        [personal.id],
+      );
+      expect(events).toEqual([{ was: 'true', now: 'false' }]);
+
+      // Refused again: it is no longer personal. And an unknown slug.
+      await client.query('savepoint again');
+      await expect(convert(client, personal.slug)).rejects.toMatchObject({ code: '22023', message: 'ORGANIZATION_NOT_PERSONAL' });
+      await client.query('rollback to savepoint again');
+      await client.query('savepoint unknown');
+      await expect(convert(client, `nema-${randomUUID().slice(0, 8)}`)).rejects.toMatchObject({
+        code: 'P0002',
+        message: 'ORGANIZATION_UNKNOWN',
+      });
+      await client.query('rollback to savepoint unknown');
+      await client.query('savepoint operator');
+      await expect(convert(client, PILOT.slug)).rejects.toMatchObject({ message: 'ORGANIZATION_NOT_PERSONAL' });
+      await client.query('rollback to savepoint operator');
+
+      // Its admin may now add a team, as in any organization.
+      await actAs(client, personal.founder, { organization_id: personal.id });
+      expect(await refusal(client, TEAM_INSERT, [personal.id, 'Tim A'])).toBeNull();
+      await actAsOwner(client);
+    });
+  });
+
+  it.skipIf(noDatabase)('declares the two refusals BEFORE INSERT, row level, after the stale-admin re-check', async () => {
+    const client = await connect();
+    try {
+      const { rows } = await client.query<{ table: string; trigger: string; definition: string }>(
+        `select c.relname as table, t.tgname as trigger, pg_get_triggerdef(t.oid) as definition
+           from pg_trigger t join pg_class c on c.oid = t.tgrelid
+          where not t.tgisinternal and t.tgfoid = 'private.refuse_write_into_personal_account()'::regprocedure
+          order by 1, 2`,
+      );
+      expect(rows.map((row) => [row.table, row.trigger])).toEqual([
+        ['members', 'members_withheld_from_personal_account'],
+        ['teams', 'teams_withheld_from_personal_account'],
+      ]);
+      for (const row of rows) {
+        expect(row.definition).toContain(`BEFORE INSERT ON public.${row.table} FOR EACH ROW`);
+        expect(row.trigger > `${row.table}_refuse_write_by_stale_admin`).toBe(true);
+      }
+    } finally {
+      await client.end();
+    }
   });
 });
 

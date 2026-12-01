@@ -2577,3 +2577,9 @@
 - source_spec: `_bmad-output/planning-artifacts/sprint-change-proposal-2026-12-01-personal-accounts.md`
   summary: OWNER the founder (P-2). Organizations founded by signup on staging before 22.1's migration stay organizations (`personal = false`), with every surface; the migration deletes and converts nothing. The operator may convert or delete them by hand after the founder says which (`signup-report.sql` lists them).
   evidence: Proposal §6 P-2.
+- source_spec: `_bmad-output/implementation-artifacts/spec-22-1-signing-up-makes-a-personal-account.md`
+  summary: OWNER story 22.3 (with 22.2's guard). A personal account still sees the *Danas* card *Postavljanje: još 5 koraka* and can open steps 2-7, whose teams and people steps 0086 now refuses (`PERSONAL_ACCOUNT_SINGLE`).
+  evidence: review 1 of 22.1 (Blind Hunter). The card's condition is `founded_by` set (19.4); AD-24 as amended moves it to `personal` with two facts in 22.3, and 22.2's guard sends a personal account away from `/postavljanje/<korak>`. Staging only until then: production's door is shut.
+- source_spec: `_bmad-output/implementation-artifacts/spec-22-1-signing-up-makes-a-personal-account.md`
+  summary: OWNER story 22.2. A team insert the SPA sends in a personal account meets P0001 `PERSONAL_ACCOUNT_SINGLE` and shows the teams surface's generic failure; only `admin-auth`'s member path has its own code and message.
+  evidence: review 1 of 22.1 (Blind Hunter). 22.2 hides *Timovi i raspored* from a personal account and may map the code there if any team surface stays reachable.

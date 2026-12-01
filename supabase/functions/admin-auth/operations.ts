@@ -159,6 +159,12 @@ export const OPERATION_FAILED = 'OPERATION_FAILED';
  * was made and the address was never rewritten to a synthesized one.
  */
 export const SIGN_IN_IS_EMAIL = 'SIGN_IN_IS_EMAIL';
+/**
+ * Story 22.1 (AD-29): the organization is a personal account, which holds one
+ * person. The database refused the member row (`members_withheld_from_personal_account`,
+ * 0086), and THE COMPENSATION deleted the account this call created.
+ */
+export const PERSONAL_ACCOUNT_SINGLE = 'PERSONAL_ACCOUNT_SINGLE';
 
 /**
  * Every code this module can put on the wire, success and failure alike.
@@ -193,6 +199,7 @@ export const OPERATION_CODES = [
   PASSWORD_FLAG_NOT_CLEARED,
   OPERATION_FAILED,
   SIGN_IN_IS_EMAIL,
+  PERSONAL_ACCOUNT_SINGLE,
 ] as const;
 
 // ------------------------------------------------------------------ the address
@@ -439,6 +446,8 @@ export const UNIQUE_VIOLATION = '23505';
 export const INSUFFICIENT_PRIVILEGE = '42501';
 /** 0068's trigger raises a check violation with its own message. */
 export const CHECK_VIOLATION = '23514';
+/** 0086's trigger raises plpgsql's default SQLSTATE with its own message. */
+export const RAISED = 'P0001';
 
 /**
  * The SQLSTATE classes that mean the ROW was wrong rather than the service.
@@ -489,6 +498,11 @@ export function membersRefusal(error: PostgrestFailure): OperationReply {
   // the rule's one owner, and nothing here reads the address.
   if (error.code === CHECK_VIOLATION && error.message === SIGN_IN_IS_EMAIL) {
     return { status: 409, body: { code: SIGN_IN_IS_EMAIL } };
+  }
+  // STORY 22.1: a personal account holds one person (0086). The trigger is the
+  // rule's one owner; this maps its refusal, by message, to its own code.
+  if (error.code === RAISED && error.message === PERSONAL_ACCOUNT_SINGLE) {
+    return { status: 409, body: { code: PERSONAL_ACCOUNT_SINGLE } };
   }
   if (error.code === INSUFFICIENT_PRIVILEGE) return { status: 403, body: { code: NOT_AN_ADMIN } };
   if (namesAValue(error.code)) return { status: 409, body: { code: MEMBER_INVALID } };

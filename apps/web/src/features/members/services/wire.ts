@@ -79,6 +79,12 @@ export const MEMBER_USERNAME_INVALID = 'MEMBER_USERNAME_INVALID';
  */
 export const MEMBER_SIGN_IN_IS_EMAIL = 'MEMBER_SIGN_IN_IS_EMAIL';
 /**
+ * Story 22.1 (AD-29): the organization is a personal account, which holds one
+ * person (0086), so no member is added; `admin-auth` removed the account it
+ * made. Its own code: "try again" would repeat a create that can never succeed.
+ */
+export const MEMBER_PERSONAL_ACCOUNT_SINGLE = 'MEMBER_PERSONAL_ACCOUNT_SINGLE';
+/**
  * The member id reaches nobody.
  *
  * ITS OWN CODE, and that is the finding it closes rather than a nicety.
@@ -410,6 +416,7 @@ export type MemberWriteFailure =
   | typeof MEMBER_USERNAME_TAKEN
   | typeof MEMBER_USERNAME_INVALID
   | typeof MEMBER_SIGN_IN_IS_EMAIL
+  | typeof MEMBER_PERSONAL_ACCOUNT_SINGLE
   | typeof MEMBER_UNKNOWN
   | typeof MEMBER_USERNAME_NOT_APPLIED
   | typeof MEMBER_USERNAME_UNSETTLED
@@ -490,6 +497,8 @@ export const WIRE_CODES = [
   'OPERATION_FAILED',
   // STORY 19.2: `updateUserById` refused for an email identity (0068).
   'SIGN_IN_IS_EMAIL',
+  // STORY 22.1: `createUser` refused in a personal account (0086).
+  'PERSONAL_ACCOUNT_SINGLE',
 ] as const;
 
 /**
@@ -515,6 +524,7 @@ export function memberWriteFailureOf(code: string): MemberWriteFailure {
   if (code === 'USERNAME_TAKEN') return MEMBER_USERNAME_TAKEN;
   if (code === 'USERNAME_INVALID') return MEMBER_USERNAME_INVALID;
   if (code === 'SIGN_IN_IS_EMAIL') return MEMBER_SIGN_IN_IS_EMAIL;
+  if (code === 'PERSONAL_ACCOUNT_SINGLE') return MEMBER_PERSONAL_ACCOUNT_SINGLE;
   if (code === 'PAYLOAD_INVALID') return MEMBER_WRITE_INVALID;
   if (code === 'MEMBER_INVALID') return MEMBER_WRITE_INVALID;
   if (code === 'MEMBER_UNKNOWN') return MEMBER_UNKNOWN;
@@ -721,6 +731,7 @@ export function memberWriteMessageKey(
   | 'ljudi.form.error.levelUnpicked'
   | 'ljudi.form.error.allowanceEmpty'
   | 'ljudi.form.error.signInIsEmail'
+  | 'ljudi.form.error.personalAccountSingle'
   | 'ljudi.form.error.unavailable' {
   if (failure === MEMBER_WRITE_REFUSED) return 'ljudi.form.error.refused';
   if (failure === MEMBER_WRITE_INVALID) return 'ljudi.form.error.invalid';
@@ -728,6 +739,7 @@ export function memberWriteMessageKey(
   if (failure === MEMBER_USERNAME_TAKEN) return 'ljudi.form.error.usernameTaken';
   if (failure === MEMBER_USERNAME_INVALID) return 'ljudi.form.error.usernameInvalid';
   if (failure === MEMBER_SIGN_IN_IS_EMAIL) return 'ljudi.form.error.signInIsEmail';
+  if (failure === MEMBER_PERSONAL_ACCOUNT_SINGLE) return 'ljudi.form.error.personalAccountSingle';
   if (failure === MEMBER_UNKNOWN) return 'ljudi.form.error.unknown';
   if (failure === MEMBER_USERNAME_NOT_APPLIED) return 'ljudi.form.error.notApplied';
   if (failure === MEMBER_USERNAME_UNSETTLED) return 'ljudi.form.error.unsettled';
