@@ -1,6 +1,7 @@
 import { isPersonalAccount } from '@/features/auth/services/session-destination';
 import { useQuery } from '@tanstack/react-query';
 
+import { calendarSnapshotQueryOptions } from '@/features/calendar/hooks/use-calendar-snapshot';
 import { HOUR_BANDS_TABLE, hourBandsQueryOptions } from '@/features/hour-bands/services/list';
 import { MEMBERS_TABLE, membersQueryOptions } from '@/features/members/services/list';
 import {
@@ -8,10 +9,15 @@ import {
   factsOf,
   onboardingCardOf,
   onboardingReadsOf,
+  personalCardOf,
+  personalFactsOf,
+  personalReadsWantedOf,
   progressReadsEnabledOf,
   type CardConditions,
   type OnboardingCard,
   type OnboardingFacts,
+  type PersonalCard,
+  type PersonalFacts,
 } from '@/features/onboarding/services/progress';
 import {
   organizationSnapshotQueryOptions,
@@ -43,6 +49,10 @@ export interface OnboardingProgress {
   readonly facts: OnboardingFacts;
   /** The card, when AD-24's conditions hold and every read is there. */
   readonly card: OnboardingCard | null;
+  /** STORY 22.3: a personal account's two facts (AD-24 as amended). */
+  readonly personalFacts: PersonalFacts;
+  /** STORY 22.3: *Upiši svoj turnus*, when a personal account's card is drawn. */
+  readonly personalCard: PersonalCard | null;
   /** Whether the *Danas* card waits for the steps left (step 7's wording). */
   readonly cardAwaits: boolean;
   /** Whether a read is still pending for the first time, the organization's included. */
@@ -79,6 +89,10 @@ export function useOnboardingProgress({ admin, forCard }: OnboardingProgressOpti
     personal: isPersonalAccount(organization),
   };
   const enabled = progressReadsEnabledOf(forCard, conditions);
+  // STORY 22.3 (AD-24 as amended): a personal account's two reads, under the
+  // keys their surfaces read — the shift types', and the calendar's (*Danas*
+  // observes it already).
+  const personalEnabled = personalReadsWantedOf(conditions);
 
   const hourBands = useQuery({
     ...hourBandsQueryOptions(() => supabaseClient().from(HOUR_BANDS_TABLE)),
@@ -87,8 +101,9 @@ export function useOnboardingProgress({ admin, forCard }: OnboardingProgressOpti
   const teams = useQuery({ ...teamsQueryOptions(() => supabaseClient().from(TEAMS_TABLE)), enabled });
   const shiftTypes = useQuery({
     ...shiftTypesQueryOptions(() => supabaseClient().from(SHIFT_TYPES_READ_TABLE)),
-    enabled,
+    enabled: enabled || personalEnabled,
   });
+  const calendar = useQuery({ ...calendarSnapshotQueryOptions(), enabled: personalEnabled });
   const rotation = useQuery({
     ...rotationQueryOptions(() => supabaseClient().from(ROTATION_READ_TABLE)),
     enabled,
@@ -107,19 +122,25 @@ export function useOnboardingProgress({ admin, forCard }: OnboardingProgressOpti
     }),
   );
   const factReads = [hourBands, teams, shiftTypes, rotation, members];
+  const personalFacts = personalFactsOf({
+    shiftTypes: shiftTypes.data?.types,
+    scheduleVersions: calendar.data?.viewer.scheduleVersions,
+  });
 
   return {
     organization,
     organizationFailed: organization === null && (organizationRead.isError || (outcome !== undefined && !outcome.ok)),
     facts,
     card: onboardingCardOf(conditions, facts),
+    personalFacts,
+    personalCard: personalCardOf(conditions, personalFacts),
     cardAwaits: cardAwaitsOf(conditions),
     // THE GATING READ COUNTS: while the organization is pending, nothing is known yet.
     loading: organizationRead.isPending || (enabled && factReads.some((read) => read.isPending && read.isFetching)),
     prerequisitesFailed:
       (teams.isError && teams.data === undefined) || (shiftTypes.isError && shiftTypes.data === undefined),
     retry: () => {
-      for (const read of [organizationRead, ...factReads]) if (read.isError) void read.refetch();
+      for (const read of [organizationRead, ...factReads, calendar]) if (read.isError) void read.refetch();
     },
   };
 }

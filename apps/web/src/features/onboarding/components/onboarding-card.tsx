@@ -174,3 +174,120 @@ export function CalendarSetupResume({ admin }: { readonly admin: boolean }): Rea
     </Button>
   );
 }
+
+/**
+ * STORY 22.3 (UX-DR88, AD-24 as amended): a personal account's *Danas* card,
+ * *Upiši svoj turnus*, while it has no working shift type or no turnus of its
+ * own: what is missing, one link to `/moj-turnus`, and *Sakrij*, which writes
+ * the one stored fact (`onboarding_dismissed`) after one neutral question.
+ * Drawn once both reads are there; absent while either is missing, and never
+ * the skeleton (outside *Danas*'s freshness set, as the organization's is).
+ */
+export function PersonalSetupCard({
+  admin,
+  dismiss,
+  onDismissed,
+}: {
+  /** An active admin (the chrome's role read): only one reads the facts and may hide the card. */
+  readonly admin: boolean;
+  readonly dismiss: CardDismiss;
+  /** Where focus goes once the card is gone: the page's own heading. */
+  readonly onDismissed: () => void;
+}): ReactNode {
+  const headingId = useId();
+  const hideTitleId = useId();
+  const { organization, personalCard } = useOnboardingProgress({ admin, forCard: true });
+  const [asking, setAsking] = useState(false);
+  const gate = useWriteGate();
+
+  if (personalCard === null || organization === null) return null;
+
+  return (
+    <Card className="min-w-0">
+      <section aria-labelledby={headingId} className="grid min-w-0 gap-3 p-4 sm:p-6">
+        <div className="grid gap-1">
+          <h2 id={headingId} className="font-heading text-lg font-semibold">
+            {t('onboarding.personal.title')}
+          </h2>
+          <p className="text-sm text-muted-foreground">{t('onboarding.personal.lede')}</p>
+        </div>
+        <ul aria-label={t('onboarding.personal.listLabel')} className="grid gap-1 text-sm">
+          {personalCard.shiftTypesLeft ? <li>{t('onboarding.personal.shiftTypesLeft')}</li> : null}
+          {personalCard.turnusLeft ? <li>{t('onboarding.personal.turnusLeft')}</li> : null}
+        </ul>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button asChild className="h-11">
+            <Link to="/moj-turnus">
+              {t('onboarding.personal.open')}
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11"
+            onClick={() => {
+              dismiss.reset();
+              setAsking(true);
+            }}
+          >
+            {t('onboarding.card.hide')}
+          </Button>
+        </div>
+      </section>
+      {asking ? (
+        <ConfirmDialog
+          busy={dismiss.pending}
+          onCancel={() => {
+            if (!dismiss.pending) setAsking(false);
+          }}
+          aria-labelledby={hideTitleId}
+        >
+          <DialogHeader
+            closeLabel={t('onboarding.card.cancel')}
+            onClose={() => {
+              if (!dismiss.pending) setAsking(false);
+            }}
+          >
+            <DialogTitle id={hideTitleId}>{t('onboarding.personal.dialogTitle')}</DialogTitle>
+            <DialogDescription>{t('onboarding.personal.dialogBody')}</DialogDescription>
+          </DialogHeader>
+          {dismiss.failure === null || !gate.online ? null : <Notice role="alert">{t('onboarding.card.refused')}</Notice>}
+          <OfflineWriteNote gate={gate} />
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={dismiss.pending}
+              onClick={() => {
+                setAsking(false);
+              }}
+            >
+              {t('onboarding.card.cancel')}
+            </Button>
+            {/* NEUTRAL, never `destructive` (UX-DR69): hiding a reminder deletes nothing. */}
+            <Button
+              type="button"
+              className="h-11 aria-disabled:opacity-50"
+              disabled={dismiss.pending}
+              aria-busy={dismiss.pending}
+              aria-disabled={gate.disabled}
+              aria-describedby={gate.describedBy()}
+              onClick={() => {
+                if (!gate.online) return;
+                void dismiss.dismiss(organization.id).then((landed) => {
+                  if (!landed) return;
+                  setAsking(false);
+                  onDismissed();
+                });
+              }}
+            >
+              {t('onboarding.card.confirm')}
+            </Button>
+          </DialogFooter>
+        </ConfirmDialog>
+      ) : null}
+    </Card>
+  );
+}

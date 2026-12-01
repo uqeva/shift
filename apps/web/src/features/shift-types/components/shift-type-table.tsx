@@ -19,6 +19,7 @@ import {
 import { ShiftTypeRows } from '@/features/shift-types/components/shift-type-rows';
 import { usePhone } from '@/hooks/viewport';
 import { NO_TIMES_SHOWN, type ShiftTypeDisplayRow } from '@/features/shift-types/services/list';
+import { useShiftTypeEditRoute, type ShiftTypeEditRoute } from '@/features/shift-types/hooks/use-shift-type-edit-route';
 import { t } from '@/lib/i18n';
 
 /** A type's duration and its midnight flag, in the table's duration column. */
@@ -41,7 +42,7 @@ function renderDuration(row: ShiftTypeDisplayRow): ReactNode {
 }
 
 /** One type as a table row. An archived one is read-only: no link to edit it. */
-function renderRow(row: ShiftTypeDisplayRow): ReactNode {
+function renderRow(row: ShiftTypeDisplayRow, editRoute: ShiftTypeEditRoute): ReactNode {
   return (
     <TableRow key={row.type.id}>
       <TableCell>
@@ -57,7 +58,7 @@ function renderRow(row: ShiftTypeDisplayRow): ReactNode {
       <TableCell className="text-right">
         {row.type.archived ? null : (
           <Button asChild variant="ghost" className="h-11 w-11 px-0">
-            <Link to="/postavke-rotacije/tipovi-smjena/$id" params={{ id: row.type.id }}>
+            <Link to={editRoute} params={{ id: row.type.id }}>
               <PencilSimple aria-hidden />
               <span className="sr-only">{t('rotation.shiftTypes.edit', { name: row.type.name })}</span>
             </Link>
@@ -83,6 +84,8 @@ export function ShiftTypeTable({
   readonly rows: readonly ShiftTypeDisplayRow[];
 }): ReactNode {
   const isPhone = usePhone();
+  // STORY 22.3: *Moj turnus* edits its types on its own route.
+  const editRoute = useShiftTypeEditRoute();
 
   if (rows.length === 0) return null;
   if (isPhone) {
@@ -99,7 +102,7 @@ export function ShiftTypeTable({
           <TableHead className="text-right">{t('rotation.shiftTypes.actions')}</TableHead>
         </TableRow>
       </TableHeader>
-      <TableBody>{rows.map((row) => renderRow(row))}</TableBody>
+      <TableBody>{rows.map((row) => renderRow(row, editRoute))}</TableBody>
     </Table>
   );
 }

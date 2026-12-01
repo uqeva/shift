@@ -12,7 +12,7 @@ import { TodayBody } from '@/features/today/components/today-body';
 import { useTodayRole } from '@/features/today/hooks/use-admin-today';
 import { OwnTeamLink } from '@/features/today/components/own-team-line';
 import { useToday } from '@/features/today/hooks/use-today';
-import { OnboardingCard } from '@/features/onboarding/components/onboarding-card';
+import { OnboardingCard, PersonalSetupCard } from '@/features/onboarding/components/onboarding-card';
 import { useOnboardingDismiss } from '@/features/organization/hooks/use-onboarding-dismiss';
 import {
   STATUS_DUTY,
@@ -163,6 +163,18 @@ export function DanasScreen() {
         </div>
       ) : (
         <div className="grid w-full min-w-0 max-w-lg gap-4">
+          {/* STORY 22.3 (UX-DR88, AD-24 as amended): a personal account's own
+              card, first, while its shifts or turnus are missing; outside the
+              body's skeleton, drawn once its reads are there. */}
+          {personal || personalCached ? (
+            <PersonalSetupCard
+              admin={roleAdmin}
+              dismiss={onboardingDismiss}
+              onDismissed={() => {
+                heading.current?.focus();
+              }}
+            />
+          ) : null}
           <TodayBody today={today} tiles={tiles} retryable={retryable} onRetry={retry} />
         </div>
       )}

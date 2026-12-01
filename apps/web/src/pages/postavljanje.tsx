@@ -14,6 +14,7 @@ import {
   sessionDestination,
 } from '@/features/auth/services/session-destination';
 import { NO_ADDRESS, setupSearchOf } from '@/features/auth/services/signup';
+import { ACCOUNT_PERSONAL } from '@/features/navigation/services/account-mode';
 import { guardMemberRole } from '@/features/navigation/services/admin-guard';
 import { isAdministrator } from '@/features/navigation/services/role';
 import { FIRST_FRAME_STEP, STEP_SLUGS } from '@/features/onboarding/services/steps';
@@ -93,6 +94,13 @@ export const postavljanjeRoute = createRoute({
       // very route (a `stay`), and the role cached before the claim existed
       // must not send the new Founding Admin to *Danas*.
       if (isAdministrator(await guardMemberRole({ context }))) {
+        // STORY 22.3 (AD-24 as amended, UX-DR88): a personal account is never
+        // sent to steps 2–7; it sets its shifts and turnus up on *Moj turnus*,
+        // and founding lands there. A mode that cannot be read is an
+        // organization's (the guard's lenient reading), as before.
+        if ((await context.currentAccountMode?.()) === ACCOUNT_PERSONAL) {
+          throw redirect({ to: '/moj-turnus', replace: true });
+        }
         throw redirect({ to: '/postavljanje/$step', params: { step: STEP_SLUGS[FIRST_FRAME_STEP] }, replace: true });
       }
       throw redirect({ to: '/danas', replace: true });

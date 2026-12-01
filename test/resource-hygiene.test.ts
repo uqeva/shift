@@ -300,6 +300,9 @@ const SANCTIONED_PLURAL_KEYS = [
   'onboarding.done.shiftTypesCount',
   'onboarding.done.membersCount',
   'onboarding.card.title',
+  // STORY 22.3: how many shift types *Moje smjene* saved at once, and the part saved before a refusal.
+  'mojTurnus.types.saved',
+  'mojTurnus.types.savedPart',
   // STORY 21.4: a grid save in the history (`Ručni raspored: 3 dana`) and its
   // disclosure (`Prikaži 3 dana`); *Ručni raspored*'s selection action, the
   // picker's title, the save bar's count and saved line, *Što se mijenja*'s
@@ -3553,6 +3556,65 @@ const SANCTIONED_SCREEN_KEYS = [
   'kalendar.day.noShift',
   'kalendar.noSchedule',
   'mojTurnus.lede',
+  // STORY 22.3 (UX-DR88): *Moj turnus*'s three blocks — *Moje smjene*'s several-at-once form, the
+  // turnus in the person's own words with its four weeks, *Pojedinačni dani* — and *Gotovo → Kalendar*;
+  // and *Danas*'s *Upiši svoj turnus* with its *Sakrij* dialog.
+  'mojTurnus.types.title',
+  'mojTurnus.types.open',
+  'mojTurnus.types.heading',
+  'mojTurnus.types.lede',
+  'mojTurnus.types.row',
+  'mojTurnus.types.addRow',
+  'mojTurnus.types.removeRow',
+  'mojTurnus.types.save',
+  'mojTurnus.types.error.repeated',
+  'mojTurnus.turnus.title',
+  'mojTurnus.turnus.none',
+  'mojTurnus.turnus.set',
+  'mojTurnus.turnus.change',
+  'mojTurnus.turnus.unknown',
+  'mojTurnus.turnus.saved',
+  'mojTurnus.turnus.error.unchanged',
+  'mojTurnus.turnus.error.failed',
+  'mojTurnus.turnus.source.personal',
+  'mojTurnus.turnus.source.manual',
+  'mojTurnus.turnus.hint.personal',
+  'mojTurnus.turnus.hint.manual',
+  'mojTurnus.turnus.startHint',
+  'mojTurnus.turnus.fourWeeks',
+  'mojTurnus.turnus.day',
+  'mojTurnus.turnus.dayNone',
+  'mojTurnus.turnus.dayOff',
+  'mojTurnus.turnus.dayAssigned',
+  'mojTurnus.day.title',
+  'mojTurnus.day.open',
+  'mojTurnus.day.hint',
+  'mojTurnus.day.lede',
+  'mojTurnus.day.date',
+  'mojTurnus.day.value',
+  'mojTurnus.day.choose',
+  'mojTurnus.day.off',
+  'mojTurnus.day.clear',
+  'mojTurnus.day.clearHint',
+  'mojTurnus.day.close',
+  'mojTurnus.day.dismiss',
+  'mojTurnus.day.next',
+  'mojTurnus.day.saved',
+  'mojTurnus.day.error.noDate',
+  'mojTurnus.day.error.noValue',
+  'mojTurnus.day.error.inactive',
+  'mojTurnus.day.error.unchanged',
+  'mojTurnus.day.error.followsTurnus',
+  'mojTurnus.day.error.unchecked',
+  'mojTurnus.done',
+  'onboarding.personal.title',
+  'onboarding.personal.lede',
+  'onboarding.personal.listLabel',
+  'onboarding.personal.shiftTypesLeft',
+  'onboarding.personal.turnusLeft',
+  'onboarding.personal.open',
+  'onboarding.personal.dialogTitle',
+  'onboarding.personal.dialogBody',
   'nav.mojTurnus',
   'nav.postavke',
   'obavijesti.footer.personalReason',
@@ -4441,6 +4503,14 @@ const TEAM_LABEL_KEYS: readonly string[] = [
 ];
 
 /**
+ * STORY 22.3 (UX-DR88): a personal account's own set-up words — *Moj turnus*
+ * and *Danas*'s *Upiši svoj turnus*. UX-DR88 names the person's kinds of work
+ * *Moje smjene*: here `smjen` is the person's own shift, as in the scopes that
+ * speak of a worked shift, and the organization's term `tip smjene` is refused.
+ */
+const PERSONAL_SHIFT_NAMESPACES: readonly string[] = ['mojTurnus.', 'onboarding.personal.'];
+
+/**
  * The team-only namespaces: every message there names teams, never a shift.
  * Until STORY 21.22 they said the Team as `smjena`; since, none says `smjen`.
  */
@@ -4474,6 +4544,9 @@ function teamLabelled(key: string): boolean {
 function teamTermOutOfTurn(key: string, message: string): boolean {
   const lowered = message.toLowerCase().replace(PRODUCT_NAME, '');
   const withoutTerm = lowered.replace(SHIFT_TYPE_TERM, '');
+
+  // STORY 22.3: a personal account's own shifts (*Moje smjene*), never `tip smjene`.
+  if (PERSONAL_SHIFT_NAMESPACES.some((namespace) => key.startsWith(namespace))) return /\btip\w*\s+smjen/.test(lowered);
 
   // The Shift Type's scopes: `smjen` only inside the term.
   if (
@@ -4874,7 +4947,12 @@ function pilotLiteralIn(message: string): string | null {
 
 describe('a fresh organization is told nothing pilot- or fire-specific (story 19.4, DI-8)', () => {
   it('sweeps the onboarding namespace and the fresh organization’s empty states', () => {
-    const keys = [...leafKeys(resource()).filter((key) => key.startsWith('onboarding.')), ...FRESH_ORGANIZATION_KEYS];
+    // STORY 22.3 (DI-8, SM-C3): *Moj turnus*'s namespace too.
+    const keys = [
+      ...leafKeys(resource()).filter((key) => key.startsWith('onboarding.') || key.startsWith('mojTurnus.')),
+      ...FRESH_ORGANIZATION_KEYS,
+    ];
+    expect(keys.filter((key) => key.startsWith('mojTurnus.')).length, 'no mojTurnus keys to sweep').toBeGreaterThan(40);
     expect(keys.filter((key) => key.startsWith('onboarding.')).length, 'no onboarding keys to sweep').toBeGreaterThan(50);
     const found = keys
       .map((key) => ({ key, hit: pilotLiteralIn(String(messageAt(key))) }))

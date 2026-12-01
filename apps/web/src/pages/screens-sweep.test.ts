@@ -338,7 +338,8 @@ describe('the screen is read at all, so every sweep below means something', () =
     // FORTY-FIVE SINCE STORY 21.4: *Ručni raspored*.
     // FORTY-SIX SINCE STORY 21.20: the team dialog's *Najmanje ljudi*.
     // FORTY-SEVEN SINCE STORY 21.26: *Timovi i raspored*.
-    expect(SCREENS).toHaveLength(47);
+    // FORTY-EIGHT SINCE STORY 22.3: *Moj turnus*.
+    expect(SCREENS).toHaveLength(48);
     //
     // FORTY-NINE SINCE STORY 3.6b: `@/features/calendar/services/roster-write`.
     //
@@ -435,7 +436,8 @@ describe('the screen is read at all, so every sweep below means something', () =
     // A HUNDRED AND TWENTY-FOUR SINCE STORY 21.14: *Pokrij cijelo odsustvo*'s rules.
     // A HUNDRED AND TWENTY-FIVE SINCE STORY 21.11: *Sezona*'s rules.
     // A HUNDRED AND TWENTY-SIX SINCE STORY 22.2: the contact line.
-    expect(KEY_SOURCES).toHaveLength(126);
+    // ONE HUNDRED AND TWENTY-EIGHT SINCE STORY 22.3: *Moj turnus* and the single day rules.
+    expect(KEY_SOURCES).toHaveLength(128);
   });
 
   // Vacuous-pass guard. A renamed or moved file would make each "contains no"
@@ -912,8 +914,7 @@ describe('the screen is read at all, so every sweep below means something', () =
     const found = readdirSync(SHIFT_TYPE_FEATURE, { recursive: true, encoding: 'utf8' })
       .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
       .map((name) => join(SHIFT_TYPE_FEATURE, name));
-    // STORY 22.2: *Moj turnus*, a personal account's page over the same list.
-    const pages = new Set([SHIFT_TYPE_LIST_PAGE, SHIFT_TYPE_EDIT_PAGE, join(srcRoot, 'pages', 'moj-turnus.tsx')]);
+    const pages = new Set([SHIFT_TYPE_LIST_PAGE, SHIFT_TYPE_EDIT_PAGE]);
 
     expect(found, 'the walk reaches the feature root').toContain(
       join(SHIFT_TYPE_FEATURE, 'shift-type-screens.fixture.ts'),
@@ -922,7 +923,17 @@ describe('the screen is read at all, so every sweep below means something', () =
     for (const file of exempt) expect(found, `${file} is exempt and does not exist`).toContain(file);
     // THE EXACT EXEMPTIONS, so a new one is a reviewed change to this test.
     expect([...exempt].sort(), 'the shift type exemptions changed').toEqual(
-      ['shift-type-screens.fixture.ts', 'services/list.ts', 'services/write.ts', 'utils/ramp.ts']
+      [
+        'shift-type-screens.fixture.ts',
+        'services/list.ts',
+        'services/write.ts',
+        'utils/ramp.ts',
+        // STORY 22.3: *Moj turnus*'s several-at-once form (read with that page's set), and two literal-only modules.
+        'hooks/use-shift-type-batch.ts',
+        'components/shift-type-batch-dialog.tsx',
+        'utils/edit-routes.ts',
+        'utils/element-ids.ts',
+      ]
         .map((file) => join(SHIFT_TYPE_FEATURE, ...file.split('/')))
         .sort(),
     );
@@ -1000,7 +1011,8 @@ describe('the screen is read at all, so every sweep below means something', () =
 
   it('remounts the edit screen per type, keyed by the route id', () => {
     expect(source(SHIFT_TYPE_EDIT_PAGE), 'the edit screen is not keyed by the route id').toMatch(
-      /return <ShiftTypeScreen key=\{id\} id=\{id\} \/>;/,
+      // STORY 22.3: the editor is drawn over the list it was opened from (`ShiftTypeEditOver`).
+      /return <ShiftTypeEditOver key=\{id\} id=\{id\} list=\{<PostavkeRotacijeScreen \/>\} \/>;/,
     );
   });
 

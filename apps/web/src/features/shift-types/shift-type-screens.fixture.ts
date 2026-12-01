@@ -25,8 +25,6 @@
  */
 export const SHIFT_TYPE_LIST_PARTS = {
   page: ['pages', 'postavke-rotacije.tsx'],
-  // Story 22.2 (AD-29): *Moj turnus*, a personal account's page over the same list, add dialog and hook.
-  personalPage: ['pages', 'moj-turnus.tsx'],
   hook: ['features', 'shift-types', 'hooks', 'use-shift-type-list.ts'],
   section: ['features', 'shift-types', 'components', 'shift-type-list-section.tsx'],
   table: ['features', 'shift-types', 'components', 'shift-type-table.tsx'],
@@ -35,6 +33,8 @@ export const SHIFT_TYPE_LIST_PARTS = {
   // Story 7.6: what a type's times and duration say, shared by both forms.
   cells: ['features', 'shift-types', 'components', 'shift-type-cells.tsx'],
   addDialog: ['features', 'shift-types', 'components', 'shift-type-add-dialog.tsx'],
+  // Story 22.3: where a listed type's edit link goes (*Moj turnus* gives its own route).
+  editRoute: ['features', 'shift-types', 'hooks', 'use-shift-type-edit-route.ts'],
 } as const;
 
 export const SHIFT_TYPE_EDIT_PARTS = {
@@ -64,6 +64,22 @@ export const SHIFT_TYPE_SCREENS_EXEMPT: readonly { readonly file: string; readon
   {
     file: 'services/write.ts',
     why: 'the four writes, the kinds, the refusals and the confirmations; a key source of its own in the sign-in suite, executed by write.test.ts',
+  },
+  {
+    file: 'hooks/use-shift-type-batch.ts',
+    why: "story 22.3: *Moj turnus*'s several-at-once form, read with that page's set (`MOJ_TURNUS` in pages/source-guards.fixture.ts)",
+  },
+  {
+    file: 'components/shift-type-batch-dialog.tsx',
+    why: "story 22.3: *Moj turnus*'s several-at-once form, read with that page's set (`MOJ_TURNUS` in pages/source-guards.fixture.ts)",
+  },
+  {
+    file: 'utils/edit-routes.ts',
+    why: 'story 22.3: the two lists a type is edited from and their editor routes, as constants; renders nothing and declares no key',
+  },
+  {
+    file: 'utils/element-ids.ts',
+    why: "story 22.3: *Moje smjene*'s several-at-once form's element ids; renders nothing and declares no key",
   },
   {
     file: 'utils/ramp.ts',

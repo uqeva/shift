@@ -170,13 +170,21 @@ function shiftTypesScreenParts(): string[] {
 }
 
 /** The two shift type pages, from the fixture rather than written out. */
-// Story 22.2: *Moj turnus*, a personal account's page over the same list.
-const SHIFT_TYPE_PAGES = [SHIFT_TYPE_LIST_PARTS.page, SHIFT_TYPE_LIST_PARTS.personalPage, SHIFT_TYPE_EDIT_PARTS.page].map(
+const SHIFT_TYPE_PAGES = [SHIFT_TYPE_LIST_PARTS.page, SHIFT_TYPE_EDIT_PARTS.page].map(
   (parts) => join(webRoot, 'src', ...parts),
 );
 
 /** The rule modules beside the two sets' parts. */
-const SHIFT_TYPES_RULE_MODULES = ['services/list.ts', 'services/write.ts', 'utils/ramp.ts'];
+const SHIFT_TYPES_RULE_MODULES = [
+  'services/list.ts',
+  'services/write.ts',
+  'utils/ramp.ts',
+  // Story 22.3: *Moj turnus*'s several-at-once form (outside both sets), and two literal-only modules.
+  'hooks/use-shift-type-batch.ts',
+  'components/shift-type-batch-dialog.tsx',
+  'utils/edit-routes.ts',
+  'utils/element-ids.ts',
+];
 
 /**
  * What `shiftTypesScreenParts()` must hold: every part of both shift type
@@ -476,6 +484,12 @@ const SOURCES = [
   // Story 21.4: *Ručni raspored*, the tenth destination, and its feature —
   // the hook, the components and the rule modules that word the preview and the save.
   join(webRoot, 'src', 'pages', 'rucni-raspored.tsx'),
+  // Story 22.2: *Moj turnus*, a personal account's page; story 22.3: its editor route, and its two
+  // pieces outside the shift type screens' set — *Pojedinačni dani*'s hook and card.
+  join(webRoot, 'src', 'pages', 'moj-turnus.tsx'),
+  join(webRoot, 'src', 'pages', 'moj-turnus.smjene.$id.tsx'),
+  join(webRoot, 'src', 'features', 'planning', 'hooks', 'use-single-day.ts'),
+  join(webRoot, 'src', 'features', 'planning', 'components', 'single-day-card.tsx'),
   join(webRoot, 'src', 'features', 'planning', 'hooks', 'use-manual-schedule.ts'),
   join(webRoot, 'src', 'features', 'planning', 'components', 'manual-grid.tsx'),
   join(webRoot, 'src', 'features', 'planning', 'components', 'manual-member-days.tsx'),

@@ -3240,6 +3240,16 @@
       "confirm": "Sakrij postavljanje",
       "refused": "Postavljanje nije sakriveno. Pokušaj ponovno.",
       "calendarResume": "Nastavi postavljanje"
+    },
+    "personal": {
+      "title": "Upiši svoj turnus",
+      "lede": "Upiši svoje smjene i turnus od nekog dana, pa se kalendar puni sam.",
+      "listLabel": "Što još nedostaje",
+      "shiftTypesLeft": "Smjene još nisu upisane.",
+      "turnusLeft": "Turnus još nije postavljen.",
+      "open": "Upiši svoj turnus",
+      "dialogTitle": "Sakriti karticu?",
+      "dialogBody": "Kartica se više neće prikazivati. Smjene i turnus i dalje upisuješ na stranici Moj turnus."
     }
   },
   "rucniRaspored": {
@@ -3595,6 +3605,72 @@
     }
   },
   "mojTurnus": {
-    "lede": "Tvoje vrste rada: radne imaju početak i završetak, neradne nemaju vremena."
+    "lede": "Upiši svoje smjene, svoj turnus od nekog dana i pojedinačne dane, pa se kalendar puni sam.",
+    "types": {
+      "title": "Moje smjene",
+      "open": "Dodaj smjene",
+      "heading": "Nove smjene",
+      "lede": "Za svaku vrstu rada upiši naziv i odaberi je li radna. Radnoj upiši početak i završetak.",
+      "row": "Smjena {position}",
+      "addRow": "Dodaj još jednu",
+      "removeRow": "Ukloni smjenu {position}",
+      "save": "Spremi smjene",
+      "saved": "{count, plural, one {Spremljena je # smjena.} few {Spremljene su # smjene.} other {Spremljeno je # smjena.}}",
+      "savedPart": "{count, plural, one {Spremljena je # smjena,} few {Spremljene su # smjene,} other {Spremljeno je # smjena,}} a ostale nisu. Provjeri ih u obrascu i spremi ponovno.",
+      "error": {
+        "repeated": "Taj naziv već ima druga smjena u obrascu. Svaka smjena treba svoj naziv."
+      }
+    },
+    "turnus": {
+      "title": "Turnus",
+      "none": "Turnus još nije postavljen. Odaberi kako radiš i od kojeg dana.",
+      "set": "Postavi turnus",
+      "change": "Promijeni turnus",
+      "unknown": "Turnus se učitava.",
+      "saved": "Turnus je spremljen.",
+      "source": {
+        "personal": "Vlastiti turnus",
+        "manual": "Samo ručno"
+      },
+      "hint": {
+        "personal": "Tvoj uzorak smjena koji se ponavlja od odabranog dana.",
+        "manual": "Bez uzorka: upisuješ samo pojedinačne dane."
+      },
+      "startHint": "Na koji dan uzorka pada datum Vrijedi od.",
+      "fourWeeks": "Prva četiri tjedna",
+      "day": "{weekday} {date}",
+      "dayNone": "bez smjene",
+      "dayOff": "slobodan dan",
+      "dayAssigned": "pojedinačni dan",
+      "error": {
+        "unchanged": "Od tog datuma već tako radiš.",
+        "failed": "Turnus trenutačno nije moguće spremiti. Pokušaj ponovno."
+      }
+    },
+    "day": {
+      "title": "Pojedinačni dani",
+      "open": "Promijeni dan",
+      "hint": "Jedan dan drukčiji od turnusa: druga smjena, slobodan dan ili opet prema turnusu.",
+      "lede": "Odaberi dan i što na njega vrijedi. Ništa se ne sprema dok ne pritisneš Spremi.",
+      "date": "Datum",
+      "value": "Što vrijedi",
+      "choose": "Odaberi",
+      "off": "Slobodan dan",
+      "clear": "Prema turnusu",
+      "clearHint": "Prema turnusu briše ono što je upisano za taj dan, pa dan opet slijedi turnus.",
+      "close": "Zatvori",
+      "dismiss": "Odustani",
+      "next": "Dalje",
+      "saved": "Promjena dana je spremljena.",
+      "error": {
+        "noDate": "Odaberi dan.",
+        "noValue": "Odaberi što na taj dan vrijedi.",
+        "inactive": "Na taj dan tvoj račun nije aktivan. Odaberi drugi dan.",
+        "unchanged": "Na taj dan to već vrijedi, pa nema što spremiti.",
+        "followsTurnus": "Taj dan već slijedi turnus.",
+        "unchecked": "Promjenu trenutačno nije moguće provjeriti. Pokušaj ponovno."
+      }
+    },
+    "done": "Gotovo, na Kalendar"
   }
 }

@@ -353,6 +353,25 @@ export const TIMOVI_I_RASPORED: readonly string[] = [
 /** Story 21.26's rules: *Prvi koraci*'s step titles, hints and actions, off their `\w*MessageKey` unions. */
 export const TIMOVI_I_RASPORED_KEYS = join(srcRoot, 'features', 'setup', 'services', 'setup.ts');
 
+/**
+ * Story 22.3's *Moj turnus* (UX-DR88): the page, which composes, its shift
+ * type editor route, and the two pieces only it draws — *Moje smjene*'s
+ * several-at-once form and *Pojedinačni dani*. The list and the turnus card
+ * are read with their own screens' sets (the shift type list, the member edit
+ * form), so nothing is counted twice.
+ */
+export const MOJ_TURNUS: readonly string[] = [
+  join(srcRoot, 'pages', 'moj-turnus.tsx'),
+  join(srcRoot, 'pages', 'moj-turnus.smjene.$id.tsx'),
+  join(srcRoot, 'features', 'shift-types', 'hooks', 'use-shift-type-batch.ts'),
+  join(srcRoot, 'features', 'shift-types', 'components', 'shift-type-batch-dialog.tsx'),
+  join(srcRoot, 'features', 'planning', 'hooks', 'use-single-day.ts'),
+  join(srcRoot, 'features', 'planning', 'components', 'single-day-card.tsx'),
+];
+
+/** Story 22.3: *Pojedinačni dani*'s refusals, off `singleDayRefusalMessageKey`. */
+export const SINGLE_DAY_KEYS = join(srcRoot, 'features', 'planning', 'services', 'single-cell.ts');
+
 /** Story 21.4's rules: the preview's line keys and the save's refusals, off their `\w*MessageKey` unions; 21.5's fill and copy refusals. */
 export const RUCNI_RASPORED_KEYS: readonly string[] = [
   join(srcRoot, 'features', 'planning', 'services', 'manual-preview.ts'),
@@ -1378,6 +1397,10 @@ export const SCREENS = [
   // *Dodaj korak*, and each dialog's *Odustani* and submit. The people's
   // checkboxes are native `<input>`s, inside 44 px labels.
   { name: 'the Ručni raspored destination', file: RUCNI_RASPORED, expectedFields: 11, expectedButtons: 18 },
+  // STORY 22.3 (UX-DR88): *Moj turnus*'s own pieces — the several-at-once form (a row's name, kind, start and
+  // end; its add, removal, cancel and save) and *Pojedinačni dani* (the date and the value; the card's opener,
+  // the form's cancel and *Dalje*, *Što se mijenja*'s back and *Spremi*), and *Gotovo → Kalendar*.
+  { name: 'the Moj turnus destination', file: MOJ_TURNUS, expectedFields: 6, expectedButtons: 10 },
   // STORY 21.26. On *Timovi i raspored*: TWO fields, the person picker and the
   // inline *Posao* (written once inside the map over the people); and the
   // buttons — the toolbar's *Dodaj tip* and *Dodaj tim*, the read's retry,
@@ -1437,7 +1460,7 @@ export const SCREENS = [
   // its dialog's *Odustani* and *Sakrij postavljanje*; *Kalendar*'s
   // *Nastavi postavljanje*. TWENTY-THREE SINCE REVIEW 1: the frame's
   // organization retry, step 5's prerequisites retry and step 6's list retry.
-  { name: 'the setup frame', file: ONBOARDING, expectedFields: 0, expectedButtons: 23 },
+  { name: 'the setup frame', file: ONBOARDING, expectedFields: 0, expectedButtons: 27 },
   // STORY 16.5. On *Kalendar na mobitelu*, no field (the URL is shown, never
   // an input) and TWELVE buttons, each written once: the link card's write
   // (*Izradi poveznicu*, *Izradi novu poveznicu*, *Isključi*, one element),

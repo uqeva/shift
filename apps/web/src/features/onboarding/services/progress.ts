@@ -313,10 +313,67 @@ export function cardReadsWantedOf(conditions: CardConditions): boolean {
  * Whether the five fact reads run (D5): for the card only under
  * {@link cardReadsWantedOf}, so an operator-provisioned or dismissed
  * organization, or a member, pays no read; in the frame whenever an admin
- * reads it (the route's guard already admitted one).
+ * reads it (the route's guard already admitted one). STORY 22.3: never for a
+ * personal account, whose two facts are {@link personalReadsWantedOf}'s.
  */
 export function progressReadsEnabledOf(forCard: boolean, conditions: CardConditions): boolean {
+  if (conditions.personal === true) return false;
+
   return forCard ? cardReadsWantedOf(conditions) : conditions.admin;
+}
+
+// ------------------------------------------------------ the personal path
+
+/**
+ * STORY 22.3 (AD-24 as amended, UX-DR88): a personal account's two facts —
+ * working shift types not archived (the shift-types read), and the person's
+ * own schedule versions (the calendar read's viewer, any source). Each `null`
+ * while its read is missing, and `null` is never done.
+ */
+export interface PersonalFacts {
+  readonly workingTypes: number | null;
+  readonly scheduleVersions: number | null;
+}
+
+/** What the two reads hold, as this module needs them; `undefined` while a read has none. */
+export interface PersonalReads {
+  readonly shiftTypes: readonly { readonly archived: boolean; readonly isWorking: boolean }[] | undefined;
+  /** The viewer's own schedule versions (`CalendarSnapshot.viewer.scheduleVersions`). */
+  readonly scheduleVersions: readonly unknown[] | undefined;
+}
+
+export function personalFactsOf(reads: PersonalReads): PersonalFacts {
+  return {
+    workingTypes: reads.shiftTypes?.filter((type) => type.isWorking && !type.archived).length ?? null,
+    scheduleVersions: reads.scheduleVersions?.length ?? null,
+  };
+}
+
+/** Whether the personal card's two reads are worth making: a personal account's admin, not dismissed. */
+export function personalReadsWantedOf(conditions: CardConditions): boolean {
+  return conditions.admin && conditions.personal === true && conditions.dismissed === false;
+}
+
+/** *Upiši svoj turnus*, when it is drawn: which of the two is missing. */
+export interface PersonalCard {
+  /** No working shift type yet. */
+  readonly shiftTypesLeft: boolean;
+  /** No schedule version of the person yet. */
+  readonly turnusLeft: boolean;
+}
+
+/**
+ * The *Danas* card of a personal account (AD-24 as amended): its admin, not
+ * dismissed, both reads there, and a fact missing. A missing read is no card,
+ * never a guess; both facts there is no card.
+ */
+export function personalCardOf(conditions: CardConditions, facts: PersonalFacts): PersonalCard | null {
+  if (!personalReadsWantedOf(conditions) || facts.workingTypes === null || facts.scheduleVersions === null) return null;
+
+  const shiftTypesLeft = facts.workingTypes === 0;
+  const turnusLeft = facts.scheduleVersions === 0;
+
+  return shiftTypesLeft || turnusLeft ? { shiftTypesLeft, turnusLeft } : null;
 }
 
 /** Whether the *Danas* card will be there for steps left (step 7's wording): founded by signup, not dismissed. */

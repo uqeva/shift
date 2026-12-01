@@ -7,7 +7,7 @@ import {
   type ShiftTypesSurfaceState,
 } from '@/features/shift-types/services/list';
 import type { ShiftTypeVersion } from '@shift/domain';
-import { enteredName, hasControlCharacter } from '@/utils/name';
+import { enteredName, hasControlCharacter, nameKey } from '@/utils/name';
 import { minuteOfTime } from '@/utils/time';
 
 /**
@@ -532,6 +532,73 @@ function createdIdOf(rows: readonly unknown[]): string | null {
 }
 
 /**
+ * What the add refuses by itself, before anything is sent — a blank name, a
+ * name over two lines, no kind, an invalid time — or `null`. STORY 22.3: the
+ * several-at-once form (*Moje smjene*) refuses every row by it before its
+ * first write, so a refusal never leaves half the rows saved.
+ */
+export function enteredShiftTypeRefusalOf(entered: EnteredShiftType): ShiftTypeWriteFailure | null {
+  const name = enteredShiftTypeName(entered.name);
+
+  if (name === null) return SHIFT_TYPE_NAME_EMPTY;
+  if (hasControlCharacter(name)) return SHIFT_TYPE_NAME_CONTROL;
+  if (entered.kind === null) return SHIFT_TYPE_KIND_MISSING;
+
+  const times = entered.kind === SHIFT_TYPE_WORKING ? enteredTimesOf(entered.start, entered.end) : null;
+
+  return times !== null && !times.ok ? times.code : null;
+}
+
+/** STORY 22.3: a name an earlier row of the several-at-once form already holds. */
+export const BATCH_NAME_REPEATED = 'BATCH_NAME_REPEATED';
+
+/** A row's refusal in the several-at-once form: the add's own, or a name repeated in the form. */
+export type BatchRefusal = ShiftTypeWriteFailure | typeof BATCH_NAME_REPEATED;
+
+/** The alert a batch row's refusal says. */
+export function batchRefusalMessageKey(
+  refusal: BatchRefusal,
+): ReturnType<typeof shiftTypeWriteMessageKey> | 'mojTurnus.types.error.repeated' {
+  return refusal === BATCH_NAME_REPEATED ? 'mojTurnus.types.error.repeated' : shiftTypeWriteMessageKey(refusal);
+}
+
+/** How two entered names compete for one: the shared `nameKey` (`private.name_key`, 0024's unique key), or `null` when blank. */
+function nameKeyOf(name: string): string | null {
+  return enteredShiftTypeName(name) === null ? null : nameKey(name);
+}
+
+/**
+ * STORY 22.3 (UX-DR88, FR-97): each row's refusal of the several-at-once form,
+ * `null` for a row that may be sent: {@link enteredShiftTypeRefusalOf}, then a
+ * name a type in use (`taken`) already holds ({@link SHIFT_TYPE_NAME_TAKEN}),
+ * or an earlier row of the form ({@link BATCH_NAME_REPEATED}), as the
+ * database's unique key on `private.name_key` would refuse it.
+ */
+export function batchRefusalsOf(
+  rows: readonly EnteredShiftType[],
+  taken: readonly string[],
+): readonly (BatchRefusal | null)[] {
+  const inUse = new Set(taken.map(nameKeyOf).filter((key): key is string => key !== null));
+  const seen = new Set<string>();
+
+  return rows.map((row) => {
+    const refusal = enteredShiftTypeRefusalOf(row);
+
+    if (refusal !== null) return refusal;
+
+    const key = nameKeyOf(row.name);
+
+    if (key === null) return SHIFT_TYPE_NAME_EMPTY;
+    if (inUse.has(key)) return SHIFT_TYPE_NAME_TAKEN;
+    if (seen.has(key)) return BATCH_NAME_REPEATED;
+
+    seen.add(key);
+
+    return null;
+  });
+}
+
+/**
  * Add a type: the type, then — for a working one — its first version from the
  * organization's `today`. See the module comment: a failed second write
  * leaves the type in place and answers {@link SHIFT_TYPE_CREATED_WITHOUT_TIMES}.
@@ -546,12 +613,11 @@ export async function createShiftType(
   entered: EnteredShiftType,
   today: string | null,
 ): Promise<ShiftTypeWriteOutcome> {
-  const name = enteredShiftTypeName(entered.name);
+  const refusal = enteredShiftTypeRefusalOf(entered);
 
-  if (name === null) return { ok: false, code: SHIFT_TYPE_NAME_EMPTY };
-  if (hasControlCharacter(name)) return { ok: false, code: SHIFT_TYPE_NAME_CONTROL };
-  if (entered.kind === null) return { ok: false, code: SHIFT_TYPE_KIND_MISSING };
+  if (refusal !== null) return { ok: false, code: refusal };
 
+  const name = enteredShiftTypeName(entered.name) ?? '';
   const working = entered.kind === SHIFT_TYPE_WORKING;
   const times = working ? enteredTimesOf(entered.start, entered.end) : null;
 
@@ -598,6 +664,46 @@ export async function createShiftType(
   }
 
   return { ok: true };
+}
+
+/** What the several-at-once add answers: how many rows landed, in order, and the first that did not. */
+export interface BatchCreated {
+  /** The rows created, from the first: every one of them exists now. */
+  readonly created: number;
+  /** The row that failed and why, or `null` when every row landed. */
+  readonly failed: { readonly index: number; readonly code: ShiftTypeWriteFailure } | null;
+  /** Something was written: re-read the list. */
+  readonly refetch: boolean;
+}
+
+/**
+ * STORY 22.3 (AD-24 as amended, UX-DR88): *Moje smjene*'s one save — the
+ * shipped {@link createShiftType} once per row, in the form's order, in one
+ * mutation. It is no second write path: each row is exactly what the single
+ * add sends. It stops at the first row that fails; a row created without its
+ * times exists, so it counts as created and the failure names it.
+ */
+export async function createShiftTypes(
+  tables: { readonly types: ShiftTypeWriteTable; readonly versions: ShiftTypeVersionWriteTable },
+  organizationId: string,
+  rows: readonly EnteredShiftType[],
+  today: string | null,
+): Promise<BatchCreated> {
+  for (const [index, row] of rows.entries()) {
+    const outcome = await createShiftType(tables, organizationId, row, today);
+
+    if (outcome.ok) continue;
+
+    const exists = outcome.code === SHIFT_TYPE_CREATED_WITHOUT_TIMES;
+
+    return {
+      created: exists ? index + 1 : index,
+      failed: { index, code: outcome.code },
+      refetch: exists || index > 0,
+    };
+  }
+
+  return { created: rows.length, failed: null, refetch: rows.length > 0 };
 }
 
 // ----------------------------------------------------- rename and archive

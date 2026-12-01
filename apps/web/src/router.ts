@@ -14,6 +14,7 @@ import { ljudiSmjenaRoute } from '@/pages/ljudi.smjene.$id';
 import { ljudiSmjeneRoute } from '@/pages/ljudi.smjene';
 import { ljudiRoute } from '@/pages/ljudi';
 import { mojTurnusRoute } from '@/pages/moj-turnus';
+import { mojTurnusSmjenaRoute } from '@/pages/moj-turnus.smjene.$id';
 import { obavijestiRoute } from '@/pages/obavijesti';
 import { organizacijaRoute } from '@/pages/organizacija';
 import { organizacijaSatniPojasRoute } from '@/pages/organizacija.satni-pojasi.$id';
@@ -127,6 +128,8 @@ const appDestinations = appLayoutRoute.addChildren([
   postavkeRotacijeTipSmjeneRoute,
   // STORY 22.2 (AD-29): *Moj turnus*, a personal account's own shifts; 22.3 adds its turnus.
   mojTurnusRoute,
+  // STORY 22.3: one of a personal account's shift types, its dialog over *Moj turnus*.
+  mojTurnusSmjenaRoute,
   organizacijaRoute,
   // STORY 2.1b's two, on 1.7a's terms: nested under the layout, absent from
   // the destinations (the `Organizacija` tab lights for them), each with its

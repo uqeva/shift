@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,7 +20,20 @@ const SKELETON_ROWS = [0, 1, 2];
  * from `lg` up, stacked above it below. The add opens from the card's own
  * header; the archived types follow in a card of their own.
  */
-export function ShiftTypeListSection({ screen }: { readonly screen: ShiftTypeListScreen }): ReactNode {
+export function ShiftTypeListSection({
+  screen,
+  heading = t('rotation.shiftTypes.heading'),
+  add,
+}: {
+  readonly screen: ShiftTypeListScreen;
+  /** STORY 22.3: the section's name (*Moje smjene* on *Moj turnus*). */
+  readonly heading?: string;
+  /**
+   * STORY 22.3: the header's add, when a page opens its own form (*Moj
+   * turnus*'s several-at-once form); without it, the single add dialog.
+   */
+  readonly add?: { readonly label: string; readonly open: () => void; readonly opener: Ref<HTMLButtonElement> };
+}): ReactNode {
   const { adding, saved, failure, refusal, loading, list, openAdding } = screen;
 
   return (
@@ -64,15 +77,15 @@ export function ShiftTypeListSection({ screen }: { readonly screen: ShiftTypeLis
           <CardHeader className="flex-row flex-wrap items-center gap-3">
             <SectionNumber value={1} />
             <CardTitle asChild>
-              <h2>{t('rotation.shiftTypes.heading')}</h2>
+              <h2>{heading}</h2>
             </CardTitle>
             {/* STATED, AND STATED AT ZERO (UX-DR20). Not a live region. */}
             <Badge variant="secondary">
               {t('rotation.shiftTypes.count', { count: list.active.length })}
             </Badge>
-            <Button className="ml-auto h-11" type="button" onClick={openAdding}>
+            <Button ref={add?.opener} className="ml-auto h-11" type="button" onClick={add?.open ?? openAdding}>
               <Plus aria-hidden />
-              {t('rotation.shiftTypes.open')}
+              {add?.label ?? t('rotation.shiftTypes.open')}
             </Button>
           </CardHeader>
           {/* STORY 19.4 (UX-DR67, 70): no type in use says the fact and its consequence. */}
@@ -82,7 +95,7 @@ export function ShiftTypeListSection({ screen }: { readonly screen: ShiftTypeLis
               <p className="text-muted-foreground">{t('rotation.shiftTypes.emptyNext')}</p>
             </CardContent>
           ) : null}
-          <ShiftTypeTable label={t('rotation.shiftTypes.heading')} rows={list.active} />
+          <ShiftTypeTable label={heading} rows={list.active} />
         </Card>
       )}
       {list === null || list.archived.length === 0 ? null : (

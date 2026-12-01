@@ -45,6 +45,7 @@ import { zoneFromReads } from '@/lib/offline/freshness';
 import { useSnapshotFreshness } from '@/lib/offline/use-snapshot-freshness';
 import { droppedOffline, writesOnline } from '@/lib/offline/use-write-gate';
 import { supabaseClient } from '@/lib/supabase/client';
+import { listPathOf, useShiftTypeEditRoute } from '@/features/shift-types/hooks/use-shift-type-edit-route';
 import { focusLater } from '@/utils/focus-later';
 
 /**
@@ -67,6 +68,7 @@ import { focusLater } from '@/utils/focus-later';
 export function useShiftTypeEdit(id: string) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const listPath = listPathOf(useShiftTypeEditRoute());
   const nameField = useRef<HTMLInputElement>(null);
   const dateField = useRef<HTMLInputElement>(null);
   const startField = useRef<HTMLInputElement>(null);
@@ -126,7 +128,8 @@ export function useShiftTypeEdit(id: string) {
   const confirming = stage === ARCHIVE_ARMED || stage === ARCHIVE_BUSY;
 
   function close(): void {
-    void navigate({ to: '/postavke-rotacije' });
+    // STORY 22.3: back to the list this editor was opened over (*Moj turnus* for a personal account).
+    void navigate({ to: listPath });
   }
 
   /** Re-read the one list, so both screens show what the database holds now. */
