@@ -282,6 +282,8 @@ describe('notify renders from a pinned copy of the obavijesti namespace', () => 
     // Story 21.27: a reason naming the organization, then the settings line.
     expect(OBAVIJESTI.footer).toEqual({
       reason: 'Ovu poruku primaš jer su ti u organizaciji {organizationName} uključene obavijesti e-poštom.',
+      // Story 22.2 (AD-29): a personal account's reason, naming no organization.
+      personalReason: 'Ovu poruku primaš jer su ti u Smjenku uključene obavijesti e-poštom.',
       settings: 'Obavijesti e-poštom isključuješ u aplikaciji, pod Obavijesti',
     });
     expect(SETTINGS_PATH).toBe('/obavijesti');

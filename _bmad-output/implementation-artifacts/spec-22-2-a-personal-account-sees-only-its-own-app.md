@@ -187,3 +187,7 @@ Deferred, with entries: the overview and organization-wide reads *Godišnji* and
 
 - The personal app end to end, on its own signed-up account (unrun).
   [`signup.spec.ts:200`](../../e2e/tests/auth/signup.spec.ts#L200)
+
+**CI, first run (run 46666352758, head `76377eb2`): failed in two places, both fixed by the next commit.**
+- `test/notify-boundary.test.ts` › "ends every email with the settings line…" pinned `OBAVIJESTI.footer` as `{ reason, settings }`; it now holds `personalReason` too. The pin names it (DB-connecting file, the one unrun pin the change missed).
+- e2e `signup.spec.ts:200` (the personal app) passed every step but overran the 30 s default (a signup, a founding and fourteen cold page loads; the trace from shard 1 shows no failed action). It is `test.slow()`, as other long e2e cases are.

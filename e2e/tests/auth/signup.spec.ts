@@ -198,6 +198,9 @@ test('a mailed signup link sets the password, and step 1 founds a personal accou
 });
 
 test('a personal account sees only its own app, and is sent to Danas from an organization\'s routes (story 22.2)', async ({ page, loginPage }) => {
+  // A signup, a founding and fourteen full page loads, each a cold app start: CI
+  // measured every step passing and the whole past the default 30 s.
+  test.slow();
   const address = `e2e-personal-${randomUUID()}@example.com`;
   try {
     await signUpAndConfirm(page, loginPage, address);
