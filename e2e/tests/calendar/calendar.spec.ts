@@ -437,12 +437,19 @@ test.describe('the month toolbar', () => {
     await calendarPage.goto('?prikaz=sve');
     // Today's month, as the trigger names it, before moving off it.
     const heading = (await calendarPage.monthHeading().innerText()).trim();
-    await calendarPage.nextButton.click();
-    await expect(page).toHaveURL(/mjesec=/);
-
+    const [monthName = '', year = ''] = heading.split(' ');
+    const yearBefore = `${monthName} ${Number(year) - 1}`;
+    // Move off by the picker to the same month a year back: never the next
+    // month, whose year is not today's in December (it failed on 2026-12-01).
     await calendarPage.monthTrigger.click();
     await calendarPage.pickerYears().previous.click();
+    await calendarPage.pickerMonth(yearBefore).click();
+    await expect(page).toHaveURL(/mjesec=/);
+    await expect(calendarPage.monthHeading(yearBefore)).toBeVisible();
+
+    await calendarPage.monthTrigger.click();
     await calendarPage.pickerYears().next.click();
+    await expect(calendarPage.pickerYear).toHaveText(year);
     await calendarPage.pickerMonth(heading).click();
 
     await expect(page).not.toHaveURL(/mjesec=/);
