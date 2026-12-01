@@ -17,16 +17,12 @@ import {
   LEAVE_START_DAY_OPTIONS,
   LEAVE_START_MISSING,
   LEAVE_START_MONTH_OPTIONS,
-  NAME_MISSING,
   ORGANIZATION_CREATED,
   ORGANIZATION_INPUT_INVALID,
   ORGANIZATION_NOT_CREATABLE,
   ORGANIZATION_TIMEZONE_UNKNOWN,
-  SLUG_INVALID,
-  SLUG_UNAVAILABLE,
   TIMEZONE_UNCONFIRMED,
   TRY_LATER,
-  TYPE_MISSING,
   createFailureMessageKey,
   createOrganization,
   createOutcomeOf,
@@ -35,8 +31,6 @@ import {
   organizationRefusalsOf,
   organizationRequestOf,
   refreshedDestination,
-  slugFits,
-  slugProposalOf,
   zoneChoicesOf,
   zoneUsable,
   type CreateOrganizationClient,
@@ -46,52 +40,16 @@ import {
 const repoRoot = fileURLToPath(new URL('../../../../../../', import.meta.url));
 
 const FILLED: OrganizationForm = {
-  name: '  Tvrtka Primjer ',
-  slug: 'tvrtka-primjer',
-  organizationType: 'Udruga',
   timezone: 'Europe/Zagreb',
   leaveDay: '1',
   leaveMonth: '1',
-  adminName: 'Ivana Horvat',
+  adminName: '  Ivana Horvat ',
   allowance: '20',
 };
 
 function tokenWith(claims: Record<string, unknown>): string {
   return `e30.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
 }
-
-describe('the slug (story 19.3, UX-DR66)', () => {
-  it('is proposed from the typed name, Croatian letters folded, cut to 63', () => {
-    expect(slugProposalOf('Tvrtka Primjer')).toBe('tvrtka-primjer');
-    expect(slugProposalOf('Čakovečki Đački Šahovski Žar Ćup')).toBe('cakovecki-dacki-sahovski-zar-cup');
-    expect(slugProposalOf('  --Udruga  & "Sloga" 2.0--  ')).toBe('udruga-sloga-2-0');
-    expect(slugProposalOf('!!!')).toBe('');
-    const long = slugProposalOf(`${'a'.repeat(62)} b`);
-    expect(long).toBe('a'.repeat(62));
-    expect(slugFits(long)).toBe(true);
-    expect(slugProposalOf('a'.repeat(70)).length).toBe(63);
-  });
-
-  it('folds the letters NFKD leaves alone, and the digraph letters (review of 19.3)', () => {
-    expect(slugProposalOf('Łódź')).toBe('lodz');
-    expect(slugProposalOf('Øresund')).toBe('oresund');
-    expect(slugProposalOf('Æble')).toBe('aeble');
-    expect(slugProposalOf('Straße')).toBe('strasse');
-    expect(slugProposalOf('Đurđevac')).toBe('durdevac');
-    // U+01C4–U+01CC: DŽ, Dž, dž, LJ, Lj, lj, NJ, Nj, nj.
-    expect(slugProposalOf('\u01C4ep \u01C5ep \u01C6ep')).toBe('dzep-dzep-dzep');
-    expect(slugProposalOf('\u01C7ubav \u01C8ubav \u01C9ubav')).toBe('ljubav-ljubav-ljubav');
-    expect(slugProposalOf('\u01CAoga \u01CBoga \u01CCoga')).toBe('njoga-njoga-njoga');
-    expect(slugProposalOf('ﬁlm')).toBe('film');
-  });
-
-  it('holds 0002’s rule', () => {
-    expect(slugFits('tvrtka-primjer-2')).toBe(true);
-    for (const slug of ['', '-a', 'a-', 'a--b', 'Tvrtka', 'a b', 'a_b', 'a'.repeat(64)]) {
-      expect(slugFits(slug), slug).toBe(false);
-    }
-  });
-});
 
 describe('the timezone (D11, AD-23 step 3)', () => {
   const VECTOR = JSON.parse(readFileSync(join(repoRoot, 'test', 'fixtures', 'known-timezones.json'), 'utf8')) as {
@@ -141,19 +99,16 @@ describe('the leave year start', () => {
 });
 
 describe('the input (D10): refused on the page, with no request', () => {
-  it('refuses an empty form field by field, in its order', () => {
+  it('refuses an empty form field by field, in its order (story 22.1: no organization name, slug or type)', () => {
     expect(
       organizationRefusalsOf({
-        name: ' ',
-        slug: '',
-        organizationType: '',
         timezone: null,
         leaveDay: '',
         leaveMonth: '',
-        adminName: '',
+        adminName: ' ',
         allowance: '',
       }),
-    ).toEqual([NAME_MISSING, SLUG_INVALID, TYPE_MISSING, TIMEZONE_UNCONFIRMED, LEAVE_START_MISSING, ADMIN_NAME_MISSING, ALLOWANCE_INVALID]);
+    ).toEqual([ADMIN_NAME_MISSING, TIMEZONE_UNCONFIRMED, LEAVE_START_MISSING, ALLOWANCE_INVALID]);
   });
 
   it('refuses a leave start with one half, a day past 28, and an allowance that is not a whole number in range', () => {
@@ -163,25 +118,22 @@ describe('the input (D10): refused on the page, with no request', () => {
       expect(organizationRefusalsOf({ ...FILLED, allowance }), allowance).toEqual([ALLOWANCE_INVALID]);
     }
     expect(organizationRefusalsOf({ ...FILLED, allowance: '0' })).toEqual([]);
-    expect(organizationRefusalsOf({ ...FILLED, name: 'a'.repeat(101) })).toEqual([NAME_MISSING]);
+    expect(organizationRefusalsOf({ ...FILLED, adminName: 'a'.repeat(101) })).toEqual([ADMIN_NAME_MISSING]);
   });
 
-  it('sends the trimmed names and the numbers, and nothing else', () => {
+  it('sends 0086’s five: the trimmed name, the zone and the numbers, and nothing else', () => {
     expect(organizationRequestOf(FILLED)).toEqual({
-      p_name: 'Tvrtka Primjer',
-      p_slug: 'tvrtka-primjer',
-      p_organization_type: 'Udruga',
+      p_admin_name: 'Ivana Horvat',
       p_timezone: 'Europe/Zagreb',
       p_leave_year_start_month: 1,
       p_leave_year_start_day: 1,
-      p_admin_name: 'Ivana Horvat',
       p_admin_leave_allowance_days: 20,
     });
     expect(organizationRequestOf({ ...FILLED, timezone: null })).toBeNull();
   });
 
   it('names a message for every refusal', () => {
-    for (const refusal of [NAME_MISSING, SLUG_INVALID, TYPE_MISSING, TIMEZONE_UNCONFIRMED, LEAVE_START_MISSING, ADMIN_NAME_MISSING, ALLOWANCE_INVALID] as const) {
+    for (const refusal of [ADMIN_NAME_MISSING, TIMEZONE_UNCONFIRMED, LEAVE_START_MISSING, ALLOWANCE_INVALID] as const) {
       expect(organizationRefusalMessageKey(refusal)).toMatch(/^signup\.setup\.error\./);
     }
   });
@@ -189,12 +141,13 @@ describe('the input (D10): refused on the page, with no request', () => {
 
 describe('the answer (AD-23)', () => {
   it('reads each returned code', () => {
-    expect(
-      createOutcomeOf({ data: { code: ORGANIZATION_CREATED, organizationId: 'o1', slug: 'tvrtka-primjer' }, error: null }),
-    ).toEqual({ code: ORGANIZATION_CREATED, organizationId: 'o1', slug: 'tvrtka-primjer' });
-    expect(createOutcomeOf({ data: { code: SLUG_UNAVAILABLE, proposal: 'tvrtka-primjer-2' }, error: null })).toEqual({
-      code: SLUG_UNAVAILABLE,
-      proposal: 'tvrtka-primjer-2',
+    expect(createOutcomeOf({ data: { code: ORGANIZATION_CREATED, organizationId: 'o1' }, error: null })).toEqual({
+      code: ORGANIZATION_CREATED,
+      organizationId: 'o1',
+    });
+    // Story 22.1: 0086 answers no slug and never SLUG_UNAVAILABLE.
+    expect(createOutcomeOf({ data: { code: 'SLUG_UNAVAILABLE', proposal: 'o-2' }, error: null })).toEqual({
+      code: CREATE_UNAVAILABLE,
     });
     expect(createOutcomeOf({ data: { code: TRY_LATER }, error: null })).toEqual({ code: TRY_LATER });
     expect(createOutcomeOf({ data: { code: 'SOMETHING_ELSE' }, error: null })).toEqual({ code: CREATE_UNAVAILABLE });
@@ -211,6 +164,16 @@ describe('the answer (AD-23)', () => {
     expect(
       createOutcomeOf({ data: null, error: { code: '22023', message: ORGANIZATION_INPUT_INVALID, details: 'admin_leave_allowance_days' } }),
     ).toEqual({ code: ORGANIZATION_INPUT_INVALID, refusal: ALLOWANCE_INVALID });
+    expect(
+      createOutcomeOf({ data: null, error: { code: '22023', message: ORGANIZATION_INPUT_INVALID, details: 'admin_name' } }),
+    ).toEqual({ code: ORGANIZATION_INPUT_INVALID, refusal: ADMIN_NAME_MISSING });
+    expect(
+      createOutcomeOf({ data: null, error: { code: '22023', message: ORGANIZATION_INPUT_INVALID, details: 'leave_year_start' } }),
+    ).toEqual({ code: ORGANIZATION_INPUT_INVALID, refusal: LEAVE_START_MISSING });
+    // 0071's organization fields are no detail of 0086's.
+    expect(createOutcomeOf({ data: null, error: { code: '22023', message: ORGANIZATION_INPUT_INVALID, details: 'slug' } })).toEqual({
+      code: CREATE_UNAVAILABLE,
+    });
     expect(createOutcomeOf({ data: null, error: { code: '22023', message: ORGANIZATION_INPUT_INVALID, details: 'unknown' } })).toEqual({
       code: CREATE_UNAVAILABLE,
     });
@@ -229,18 +192,18 @@ describe('the answer (AD-23)', () => {
 
     expect(await createOrganization(client, FILLED)).toEqual({ code: TRY_LATER });
     expect(calls).toEqual([['create_organization', organizationRequestOf(FILLED)]]);
-    expect(await createOrganization(client, { ...FILLED, name: '' })).toEqual({ code: CREATE_UNAVAILABLE });
+    expect(await createOrganization(client, { ...FILLED, adminName: '' })).toEqual({ code: CREATE_UNAVAILABLE });
     expect(calls).toHaveLength(1);
     expect(
       await createOrganization({ rpc: () => Promise.reject(new Error('offline')) }, FILLED),
     ).toEqual({ code: CREATE_UNAVAILABLE });
   });
 
-  it('maps the form’s failures, and none for the answers that route or offer', () => {
+  it('maps the form’s failures, and none for the answers that route', () => {
     expect(createFailureMessageKey({ code: TRY_LATER })).toBe('signup.setup.error.tryLater');
     expect(createFailureMessageKey({ code: ORGANIZATION_TIMEZONE_UNKNOWN })).toBe('signup.setup.error.timezoneUnknown');
     expect(createFailureMessageKey({ code: CREATE_UNAVAILABLE })).toBe('signup.setup.error.unavailable');
-    expect(createFailureMessageKey({ code: SLUG_UNAVAILABLE, proposal: 'a-2' })).toBeNull();
+    expect(createFailureMessageKey({ code: ORGANIZATION_CREATED, organizationId: 'o1' })).toBeNull();
     expect(createFailureMessageKey({ code: ORGANIZATION_NOT_CREATABLE })).toBeNull();
   });
 });

@@ -12,8 +12,9 @@ import { resolvedSession } from '@/lib/supabase/client';
 import { rootRoute } from '@/pages/__root';
 
 /**
- * `/registracija` (story 19.2, UX-DR60, UX-DR63): a stranger creates an
- * account, which founds a NEW organization and never joins one. Then the one
+ * `/registracija` (story 19.2, UX-DR60, UX-DR63; story 22.1, UX-DR86): a
+ * stranger creates an account, which founds their own PERSONAL ACCOUNT and
+ * never joins or creates a company's organization. Then the one
  * neutral *Provjeri e-poštu* screen, in the same card.
  *
  * Composes only: the state is `useSignup`, the drawing `SignupForm` and
@@ -32,6 +33,8 @@ export function SignupScreen(): ReactNode {
                 <h1>{t('signup.heading')}</h1>
               </CardTitle>
               <CardDescription>{t('signup.lede')}</CardDescription>
+              {/* UX-DR86 (story 22.1): plain text until story 22.2's contact address. */}
+              <CardDescription>{t('signup.business')}</CardDescription>
             </CardHeader>
             <CardContent>
               <SignupForm screen={screen} />

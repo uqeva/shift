@@ -6773,7 +6773,9 @@ describe('a verified account creates its organization (0071, story 19.3)', () =>
     for (const role of ['public', 'anon', 'service_role']) {
       expect(sql, `${role} may execute it`).toContain(`revoke execute on function ${SIGNATURE} from ${role};`);
     }
-    const grants = [...migrationStatements().matchAll(/grant execute on function public\.create_organization\([^)]*\) to (\w+)/gi)].map(
+    // 0071's own grant; story 22.1's 0086 drops this form and grants its
+    // five-argument successor (pinned in 0086's describe).
+    const grants = [...sql.matchAll(/grant execute on function public\.create_organization\([^)]*\) to (\w+)/gi)].map(
       (match) => match[1],
     );
     expect(grants).toEqual(['authenticated']);
@@ -6916,8 +6918,10 @@ describe('a verified account creates its organization (0071, story 19.3)', () =>
     expect(trigger).toContain(
       "or pg_catalog.current_setting('shift.founding_account', true) is distinct from new.auth_user_id::text)",
     );
-    // Only the definer sets the setting: once to the caller, once cleared.
-    expect([...migrationStatements().matchAll(/set_config\('shift\.founding_account'/g)]).toHaveLength(2);
+    // Only the definer sets the setting: once to the caller, once cleared, in
+    // 0071 and again in 0086's successor (story 22.1), and nowhere else.
+    expect([...migration().matchAll(/set_config\('shift\.founding_account'/g)]).toHaveLength(2);
+    expect([...migrationStatements().matchAll(/set_config\('shift\.founding_account'/g)]).toHaveLength(4);
   });
 
   it('lets the Founding Admin’s insert past the stale-admin re-check, and keeps 0064’s branches (review of 19.3)', () => {
@@ -8170,5 +8174,170 @@ describe("a seasonal member's season is set in one step (0085, story 21.11)", ()
     expect(sql()).toContain(
       'grant execute on function private.member_status_version_appendable(uuid, uuid, date, boolean) to authenticated;',
     );
+  });
+});
+
+describe('signing up makes a personal account (0086, story 22.1)', () => {
+  const MIGRATION = '0086_personal_accounts.sql';
+  const sql = (): string => stripLineComments(readFileSync(join(supabaseRoot, 'migrations', MIGRATION), 'utf8'));
+  /** One `create function <name>(…` through its closing `$$;`. */
+  const bodyOf = (name: string): string =>
+    new RegExp(`create function ${name.replace('.', '\\.')}\\([\\s\\S]*?\\$\\$;`).exec(sql())?.[0] ?? '';
+  const SIGNATURE = 'public.create_organization(text, text, integer, integer, integer)';
+  const hr = JSON.parse(readFileSync(join(repoRoot, 'apps', 'web', 'src', 'lib', 'i18n', 'locales', 'hr.json'), 'utf8')) as {
+    signup: { setup: { personalType: string } };
+  };
+
+  it('adds organizations.personal, false by default, with no grant to any session role (AD-29, P-2)', () => {
+    expect(sql()).toMatch(/alter table public\.organizations\s+add column personal boolean not null default false;/);
+    expect(migrationStatements()).not.toMatch(/grant [^;]*\bpersonal\b[^;]* on table public\.organizations/i);
+    // P-2: nothing converts or deletes an organization founded before it.
+    expect(sql()).not.toMatch(/\bupdate public\.organizations\b|\bdelete from\b/i);
+  });
+
+  it('drops the eight-argument form and creates the five-argument one, authenticated’s alone (AD-23 as amended)', () => {
+    const text = sql();
+    expect(text).toContain('drop function public.create_organization(text, text, text, text, integer, integer, text, integer);');
+    const rpc = bodyOf('public.create_organization');
+    expect(rpc).toMatch(
+      /create function public\.create_organization\(\s+p_admin_name text,\s+p_timezone text,\s+p_leave_year_start_month integer,\s+p_leave_year_start_day integer,\s+p_admin_leave_allowance_days integer\s+\) returns jsonb\s+language plpgsql\s+volatile\s+security definer\s+set search_path = ''/,
+    );
+    expect(rpc).not.toMatch(/p_slug|p_name\b|p_organization_type/);
+    expect(rpc).toContain('caller        uuid := auth.uid();');
+    expect(rpc).not.toMatch(/\bexecute\b|\bformat\(/i);
+    for (const role of ['public', 'anon', 'service_role']) {
+      expect(text).toContain(`revoke execute on function ${SIGNATURE} from ${role};`);
+    }
+    expect(
+      [...text.matchAll(/grant execute on function public\.create_organization\(([^)]*)\) to (\w+)/gi)].map(
+        (match) => `${match[1] ?? ''} ${match[2] ?? ''}`,
+      ),
+    ).toEqual(['text, text, integer, integer, integer authenticated']);
+  });
+
+  it('keeps 0071’s path guard, lock, caller checks, input rules, limits and Founding Admin, in order', () => {
+    const rpc = bodyOf('public.create_organization');
+    const at = (needle: string): number => {
+      const index = rpc.indexOf(needle);
+      expect(index, `the definer lacks ${needle}`).toBeGreaterThan(-1);
+      return index;
+    };
+    const order = [
+      at('request_path <> own_path then'),
+      at('for update;'),
+      at('account.email_confirmed_at is null'),
+      at("detail = 'admin_name'"),
+      at("message = 'ORGANIZATION_TIMEZONE_UNKNOWN'"),
+      at('pg_catalog.pg_advisory_xact_lock(lock_namespace, lock_key)'),
+      at('insert into private.organization_attempts (auth_user_id) values (caller);'),
+      at('if not found or not settings.open then'),
+      at('for tries in 1..20 loop'),
+      at('insert into public.organizations ('),
+      at("perform pg_catalog.set_config('shift.founding_account', caller::text, true);"),
+      at('insert into public.members ('),
+      at("'code', 'ORGANIZATION_CREATED'"),
+    ];
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    for (const fact of [
+      'account.banned_until > pg_catalog.now()',
+      'account.deleted_at is not null',
+      "private.address_kind(account.email) <> 'email'",
+      "coalesce(account.raw_app_meta_data ->> 'must_set_password', '') = 'true'",
+      'exists (select 1 from public.members as m where m.auth_user_id = caller)',
+    ]) {
+      expect(rpc, `step 2 does not check ${fact}`).toContain(fact);
+    }
+    expect(rpc).toContain("own_path constant text := '/rpc/create_organization';");
+    expect(rpc).toContain('lock_namespace constant integer := 19003;');
+    // Three limits, the bounded slug search and a slug the operator took
+    // meanwhile (review of 22.1), each RETURNED.
+    expect(rpc.match(/return pg_catalog\.jsonb_build_object\('code', 'TRY_LATER'\);/g)).toHaveLength(5);
+    expect(rpc).toMatch(/if violated = 'organizations_slug_key' then\s+return pg_catalog\.jsonb_build_object\('code', 'TRY_LATER'\);/);
+    expect(rpc).not.toMatch(/raise[^;]*TRY_LATER/);
+    expect(rpc).toMatch(/where o\.founded_by is not null\s+and o\.created_at > pg_catalog\.now\(\) - interval '24 hours'/);
+    expect(new Set([...rpc.matchAll(/detail = '(\w+)'/g)].map((match) => match[1]))).toEqual(
+      new Set(['admin_name', 'leave_year_start', 'admin_leave_allowance_days']),
+    );
+    // The trim class is 0071's (and the operator script's).
+    const trim = (text: string): string | undefined => /white_space constant text := U&'((?:\\[0-9A-Fa-f]{4})+)';/.exec(text)?.[1];
+    expect(trim(rpc)).toBeDefined();
+    expect(trim(rpc)).toBe(trim(readFileSync(join(operatorRoot, 'provision-organization.sql'), 'utf8')));
+  });
+
+  it('founds only a personal account: personal = true, the person’s name, the pinned type, a generated slug, and no slug answered (5c)', () => {
+    const rpc = bodyOf('public.create_organization');
+    expect(rpc).toMatch(
+      /insert into public\.organizations \(\s+slug, name, organization_type, timezone, locale,\s+leave_year_start_month, leave_year_start_day, founded_by, personal\s+\) values \(\s+fresh_slug, person_name, personal_type, zone, shipped_locale,\s+p_leave_year_start_month::smallint, p_leave_year_start_day::smallint, caller, true\s+\)/,
+    );
+    expect(rpc).toMatch(
+      /insert into public\.members \(\s+organization_id, auth_user_id, name, username, email, role, leave_allowance_days\s+\) values \(\s+new_organization_id, caller, person_name, private\.email_identity_username\(account\.email\),\s+account\.email, 'admin', p_admin_leave_allowance_days::smallint\s+\)/,
+    );
+    expect(rpc.match(/\binsert into\b/g), 'a write beyond the attempt, the organization and its admin').toHaveLength(3);
+    // The type is the resource file's, as the locale is (NFR-8).
+    expect(hr.signup.setup.personalType).not.toBe('');
+    expect(rpc).toContain(`personal_type constant text := '${hr.signup.setup.personalType}';`);
+    expect(rpc).toContain("shipped_locale constant text := 'hr';");
+    // The slug: `o-` and twelve of `[a-z0-9]`, never from the caller.
+    expect(rpc).toContain("candidate := 'o-';");
+    expect(rpc).toContain('for i in 1..12 loop');
+    expect(rpc).toContain("alphabet      constant text := 'abcdefghijklmnopqrstuvwxyz0123456789';");
+    expect(rpc).not.toMatch(/SLUG_UNAVAILABLE|'slug',|'proposal'/);
+    expect(rpc).toMatch(
+      /return pg_catalog\.jsonb_build_object\(\s+'code', 'ORGANIZATION_CREATED',\s+'organizationId', new_organization_id\s+\);/,
+    );
+    // `personal` is written true here, and named nowhere else in the definer.
+    expect(rpc.match(/\bpersonal\b/g)).toHaveLength(1);
+  });
+
+  it('refuses a second member and any team in a personal account, through a definer that reads organizations (AD-29)', () => {
+    const text = sql();
+    const predicate = bodyOf('private.organization_is_personal');
+    expect(predicate).toMatch(/returns boolean\s+language sql\s+stable\s+security definer\s+set search_path = ''/);
+    expect(predicate).toContain('select o.personal from public.organizations as o where o.id = p_organization');
+    const refusal = bodyOf('private.refuse_write_into_personal_account');
+    expect(refusal).toMatch(/returns trigger\s+language plpgsql\s+security definer\s+set search_path = ''/);
+    expect(refusal).toContain('if not private.organization_is_personal(new.organization_id) then');
+    expect(refusal).toMatch(
+      /if tg_table_name = 'members' then\s+if pg_catalog\.current_setting\('shift\.founding_account', true\) = new\.auth_user_id::text then\s+return new;/,
+    );
+    expect(refusal).toMatch(/errcode = 'P0001',\s+message = 'PERSONAL_ACCOUNT_SINGLE',\s+detail = 'PERSONAL_ACCOUNT_SINGLE';/);
+    // A request session that is not an active admin there is refused in the
+    // insert policy's words (42501), never let through (a definer skips row
+    // level security): the code would tell a stranger it is personal.
+    expect(refusal).toMatch(
+      /if pg_catalog\.current_setting\('role'\) = 'authenticated'\s+and not exists \(\s+select 1\s+from public\.current_member_access\(\) as access\s+where access\.organization_id = new\.organization_id\s+and access\.is_active\s+and access\.member_role = 'admin'\s+\)\s+then\s+raise exception using\s+errcode = 'insufficient_privilege',\s+message = pg_catalog\.format\('new row violates row-level security policy for table "%s"', tg_table_name\);/,
+    );
+    expect(refusal).not.toMatch(/return new;\s+end if;\s+raise exception using\s+errcode = 'P0001'/);
+    expect(refusal.indexOf("tg_table_name = 'members'")).toBeLessThan(refusal.indexOf("current_setting('role')"));
+    // NO RLS POLICY READS ITS OWN TABLE: neither reads members or teams.
+    expect(refusal).not.toMatch(/from public\.(members|teams)\b/);
+    for (const table of ['members', 'teams']) {
+      expect(text).toMatch(
+        new RegExp(
+          `create trigger ${table}_withheld_from_personal_account\\s+before insert on public\\.${table}\\s+for each row\\s+execute function private\\.refuse_write_into_personal_account\\(\\);`,
+        ),
+      );
+      // BEFORE triggers fire by name: after the stale-admin re-check, so a
+      // stranger meets that refusal first and learns nothing.
+      expect(`${table}_withheld_from_personal_account` > `${table}_refuse_write_by_stale_admin`).toBe(true);
+    }
+    for (const fn of ['private.organization_is_personal(uuid)', 'private.refuse_write_into_personal_account()']) {
+      for (const role of ['public', 'anon', 'authenticated', 'service_role']) {
+        expect(text).toContain(`revoke execute on function ${fn} from ${role};`);
+      }
+    }
+  });
+
+  it('gives the operator a one-way conversion by slug, and nothing the other way (P-10)', () => {
+    const script = stripLineComments(readFileSync(join(operatorRoot, 'convert-personal-account.sql'), 'utf8'));
+    expect(script).toContain("current_setting('shift.organization_slug', true)");
+    expect(script).toContain("message = 'ORGANIZATION_UNKNOWN'");
+    expect(script).toContain("message = 'ORGANIZATION_NOT_PERSONAL'");
+    expect(script).toMatch(/update public\.organizations as o\s+set personal = false\s+where o\.id = target_id;/);
+    // Nothing the operator runs writes it true.
+    const writers = readdirSync(operatorRoot).filter((name) =>
+      /personal\s*=\s*true/.test(stripLineComments(readFileSync(join(operatorRoot, name), 'utf8'))),
+    );
+    expect(writers).toEqual([]);
   });
 });

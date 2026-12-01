@@ -1190,6 +1190,7 @@ describe('every real change names a field (retro A4)', () => {
       founded_by: ANA_AUTH,
       suspended: false,
       onboarding_dismissed: false,
+      personal: false,
     },
     members: {
       organization_id: ORG,

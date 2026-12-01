@@ -468,6 +468,7 @@
       "carryOverExpiryDay": "Dan isteka prijenosa",
       "carryOverFirstLeaveYear": "Prva godina prijenosa",
       "onboardingDismissed": "Postavljanje sakriveno",
+      "personal": "Osobni račun",
       "username": "Korisničko ime",
       "email": "E-pošta",
       "role": "Razina",
@@ -1380,7 +1381,8 @@
         "statusInEffect": "Promjena je već na snazi i ne može se poništiti.",
         "statusStale": "Status osobe se u međuvremenu promijenio. Provjeri ga i pokušaj ponovno.",
         "unavailable": "Spremanje trenutačno nije moguće. Pokušaj ponovno.",
-        "saved": "Ostali podaci su spremljeni."
+        "saved": "Ostali podaci su spremljeni.",
+        "personalAccountSingle": "Osobni račun ima samo jednu osobu. Za tvrtke i organizacije: javi nam se."
       }
     },
     "rank": {
@@ -2906,7 +2908,7 @@
       "confirmation": {
         "subject": "Potvrdi adresu e-pošte za Smjenko",
         "heading": "Potvrdi adresu e-pošte",
-        "body": "Ovom adresom otvoren je račun u Smjenku. Ako je zahtjev tvoj, potvrdi adresu i nastavi s postavljanjem organizacije.",
+        "body": "Ovom adresom otvoren je račun u Smjenku. Ako je zahtjev tvoj, potvrdi adresu i nastavi s postavljanjem svog računa.",
         "action": "Potvrdi adresu",
         "ignore": "Ako zahtjev nije tvoj, zanemari ovu poruku. Bez potvrde račun se ne može koristiti."
       },
@@ -2928,12 +2930,13 @@
       "fallback": "Ako gumb ne radi, otvori ovu poveznicu:",
       "reason": "Ovu poruku primaš jer je za ovu adresu e-pošte zatražena radnja u Smjenku."
     },
-    "heading": "Nova organizacija",
-    "lede": "Registracijom stvaraš novu organizaciju u kojoj si administrator.",
+    "heading": "Tvoj Smjenko",
+    "lede": "Registracijom stvaraš svoj besplatni račun, samo za sebe. Ne pridružuješ se organizaciji tvrtke i ne stvaraš je.",
     "member": {
       "heading": "Tvoja organizacija već koristi Smjenko?",
       "body": "Ne registriraj se. Korisničko ime i lozinku dobivaš od svog administratora."
     },
+    "business": "Za tvrtke i organizacije: javi nam se.",
     "form": {
       "email": "E-mail",
       "emailHint": "Na ovu adresu šaljemo poveznicu za potvrdu.",
@@ -2966,7 +2969,7 @@
     "signIn": {
       "organizationHint": "Za prijavu e-mailom organizacija nije potrebna.",
       "error": "E-mail ili lozinka nisu točni.",
-      "register": "Nova organizacija?",
+      "register": "Želiš Smjenko za sebe?",
       "registerLink": "Registriraj se"
     },
     "unconfirmed": {
@@ -3025,18 +3028,11 @@
       }
     },
     "setup": {
-      "heading": "Nova organizacija",
-      "lede": "Korak 1 od {total}. Ništa nije unaprijed upisano: svaki podatak je tvoj.",
+      "heading": "Tvoji podaci",
+      "lede": "Ništa nije unaprijed upisano: svaki podatak je tvoj.",
       "signedInAs": "Prijavljuješ se adresom {email}.",
       "signOut": "Odjava",
       "signOutError": "Odjava trenutačno nije moguća. Pokušaj ponovno.",
-      "organizationHeading": "Organizacija",
-      "name": "Naziv organizacije",
-      "slug": "Kratica",
-      "slugHint": "Predlaže se iz naziva i može se promijeniti. Dio je poveznice za prijavu: …/prijava/{slug}",
-      "slugRule": "Mala slova, brojke i crtice između njih, najviše 63 znaka",
-      "type": "Vrsta organizacije",
-      "typeHint": "Samo opis. Ne mijenja nijednu postavku.",
       "timezone": "Vremenska zona",
       "timezoneDevice": "{zone} · s ovog uređaja",
       "timezoneConfirmed": "{zone} · potvrđeno",
@@ -3045,30 +3041,25 @@
       "timezoneHint": "Poslije se ne može mijenjati u aplikaciji.",
       "locale": "Jezik",
       "localeValue": "Hrvatski",
+      "personalType": "Osobni račun",
       "leaveStart": "Početak godine godišnjeg odmora",
       "leaveDay": "Dan",
       "leaveMonth": "Mjesec",
       "choose": "Odaberi",
-      "adminHeading": "Ti kao administrator",
       "adminName": "Ime i prezime",
       "allowance": "Dani godišnjeg odmora",
       "allowanceHint": "Tvoje godišnje pravo, u danima.",
-      "submit": "Stvori organizaciju",
+      "submit": "Stvori svoj račun",
       "pending": "Stvaranje…",
-      "slugUnavailable": "Ta kratica nije dostupna. Prijedlog: {proposal}.",
-      "useProposal": "Koristi prijedlog",
       "error": {
-        "name": "Upiši naziv organizacije.",
-        "slug": "Kratica smije imati samo mala slova, brojke i crtice između njih, najviše 63 znaka.",
-        "type": "Upiši vrstu organizacije.",
         "timezone": "Potvrdi vremensku zonu ili odaberi drugu.",
         "leaveStart": "Odaberi dan i mjesec početka godine godišnjeg.",
         "adminName": "Upiši svoje ime i prezime.",
         "allowance": "Upiši svoje dane godišnjeg odmora (0 ili više).",
-        "tryLater": "Organizaciju trenutačno nije moguće stvoriti. Pokušaj kasnije.",
+        "tryLater": "Račun trenutačno nije moguće stvoriti. Pokušaj kasnije.",
         "timezoneUnknown": "Ta vremenska zona nije dostupna. Odaberi drugu.",
         "unavailable": "Stvaranje trenutačno nije moguće. Pokušaj ponovno.",
-        "routing": "Organizacija je stvorena, ali nastavak u aplikaciju trenutačno nije moguć. Pokušaj ponovno."
+        "routing": "Račun je stvoren, ali nastavak u aplikaciju trenutačno nije moguć. Pokušaj ponovno."
       }
     }
   },

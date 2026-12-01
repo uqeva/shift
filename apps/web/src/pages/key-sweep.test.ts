@@ -49,6 +49,11 @@ describe('the keys rendered and the keys declared are the same set', () => {
    *
    * Nor `reminders.notice.*` (story 17.3): the shift reminder `notify`
    * renders from its pinned copy (`PODSJETNICI`, `test/notify-reminder.test.ts`).
+   *
+   * Nor `signup.setup.personalType` (story 22.1): the type `create_organization`
+   * (0086) writes for a personal account, a database constant that screens
+   * show as the organization's data. `test/supabase-scaffold.test.ts` holds
+   * the two equal.
    */
   const declared = (): string[] =>
     resourceKeys()
@@ -56,6 +61,7 @@ describe('the keys rendered and the keys declared are the same set', () => {
       .filter((key) => !key.startsWith('obavijesti.'))
       .filter((key) => !key.startsWith('signup.email.'))
       .filter((key) => !key.startsWith('reminders.notice.'))
+      .filter((key) => key !== 'signup.setup.personalType')
       .sort();
 
   it('renders every screen key the resource file declares', () => {

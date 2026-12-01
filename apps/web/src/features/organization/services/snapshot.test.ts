@@ -276,7 +276,18 @@ describe('one PostgREST row becomes the canonical snapshot', () => {
       carryOver: null,
       foundedBySignup: false,
       onboardingDismissed: false,
+      personal: false,
     });
+  });
+
+  it('reads personal as itself, strictly, and a row without it as an organization (story 22.1, AD-29)', () => {
+    expect(ORGANIZATION_COLUMNS.split(',')).toContain('personal');
+    expect(organizationSnapshotOf({ ...PILOT_ROW, personal: true })?.personal).toBe(true);
+    expect(organizationSnapshotOf({ ...PILOT_ROW, personal: false })?.personal).toBe(false);
+    expect(organizationSnapshotOf({ ...PILOT_ROW, personal: 'true' })?.personal).toBe(false);
+    // @ts-expect-error no write carries the personal flag
+    const withPersonal: OrganizationWrite = { onboardingDismissed: true, personal: false };
+    expect(withPersonal).toBeDefined();
   });
 
   it('reads founded_by as a boolean and never keeps the uuid, and the dismissal as itself (story 19.4, D4)', () => {
@@ -1021,6 +1032,8 @@ describe('the update writes the edited fields and answers with the row', () => {
       { usesFireRanks: true, foundedBySignup: true },
       // @ts-expect-error not the onboarding dismissal (story 19.4)
       { usesFireRanks: true, onboardingDismissed: true },
+      // @ts-expect-error not the personal flag (story 22.1): no session writes it
+      { usesFireRanks: true, personal: true },
     ];
     const snapshotFields = Object.keys(organizationSnapshotOf(PILOT_ROW) ?? {}).filter(
       (field) => field !== 'usesFireRanks',

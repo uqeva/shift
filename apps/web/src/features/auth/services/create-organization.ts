@@ -10,67 +10,22 @@ import { formatMonthName, isRenderableTimeZone, supportedTimeZones } from '@/lib
 import { NAME_MAX_LENGTH, enteredName } from '@/utils/name';
 
 /**
- * Story 19.3 (AD-23, AD-24, UX-DR66): step 1 of `/postavljanje`, *Nova
- * organizacija*, as rules and outcomes the screen renders.
+ * Story 19.3 (AD-23, AD-24, UX-DR66), made personal by story 22.1 (AD-29,
+ * UX-DR86): step 1 of `/postavljanje`, *Tvoji podaci*, as rules and outcomes
+ * the screen renders. Signing up founds a PERSONAL ACCOUNT, an organization of
+ * one: the person's name, the timezone, the leave year start and the leave
+ * days, and no organization name, slug or type (0086 generates the slug and
+ * names the organization after the person).
  *
- * THE DATABASE IS THE BOUNDARY. `public.create_organization` (0071) takes no
+ * THE DATABASE IS THE BOUNDARY. `public.create_organization` (0086) takes no
  * id and no address, acts on `auth.uid()` alone, and checks everything here
  * again. The page refuses the same input before sending (D10), so a request
  * that leaves the page can fail only for a reason the person cannot see:
- * a taken or reserved slug, a limit, or a state that is not theirs to fix.
+ * a limit, or a state that is not theirs to fix.
  *
  * The client is a PARAMETER, structural and narrow, so every outcome is
  * executable from the node suite (AD-15) against a stub, as `signup.ts` does.
  */
-
-// --------------------------------------------------------------- the slug
-
-/** 0002's rule: a DNS label, the domain part of every issued sign-in address. */
-export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-/** The DNS label limit (0002). */
-export const SLUG_MAX_LENGTH = 63;
-
-/** Whether a slug passes 0002's rule. */
-export function slugFits(slug: string): boolean {
-  return slug.length <= SLUG_MAX_LENGTH && SLUG_PATTERN.test(slug);
-}
-
-/**
- * The slug proposed from the typed name (UX-DR66), until the person edits it:
- * Croatian letters folded to ASCII (`đ` too, which has no decomposition),
- * every other run of characters a single `-`, cut to 63 characters. A name
- * with no letter or digit proposes nothing.
- */
-export function slugProposalOf(name: string): string {
-  return foldedToAscii(name.toLocaleLowerCase('hr'))
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, SLUG_MAX_LENGTH)
-    .replace(/-+$/, '');
-}
-
-/**
- * Letters NFKD does not decompose to ASCII, mapped by hand (review of 19.3):
- * `đ`, `ł`, `ø`, `æ`, `ß` and the Croatian digraph letters (U+01C4–U+01CC,
- * which NFKD maps to `dž`, `lj`, `nj`, then folded below).
- */
-const ASCII_FOLDS: Readonly<Record<string, string>> = {
-  đ: 'd',
-  ł: 'l',
-  ø: 'o',
-  æ: 'ae',
-  œ: 'oe',
-  ß: 'ss',
-  þ: 'th',
-  ð: 'd',
-  ı: 'i',
-};
-
-/** NFKD, combining marks dropped, then the hand-made folds. Lower-cased input. */
-function foldedToAscii(lower: string): string {
-  return [...lower.normalize('NFKD').replace(/\p{M}/gu, '')].map((letter) => ASCII_FOLDS[letter] ?? letter).join('');
-}
 
 // ----------------------------------------------------------- the timezone
 
@@ -175,9 +130,6 @@ export const ALLOWANCE_MAX = 32767;
 
 /** What the person typed and chose, as strings. */
 export interface OrganizationForm {
-  readonly name: string;
-  readonly slug: string;
-  readonly organizationType: string;
   /** The confirmed or chosen zone; `null` while it is only proposed. */
   readonly timezone: string | null;
   readonly leaveDay: string;
@@ -186,32 +138,24 @@ export interface OrganizationForm {
   readonly allowance: string;
 }
 
-export const NAME_MISSING = 'NAME_MISSING';
-export const SLUG_INVALID = 'SLUG_INVALID';
-export const TYPE_MISSING = 'TYPE_MISSING';
 export const TIMEZONE_UNCONFIRMED = 'TIMEZONE_UNCONFIRMED';
 export const LEAVE_START_MISSING = 'LEAVE_START_MISSING';
 export const ADMIN_NAME_MISSING = 'ADMIN_NAME_MISSING';
 export const ALLOWANCE_INVALID = 'ALLOWANCE_INVALID';
 
+/** In the form's order: the name, the zone, the leave year start, the days. */
 export type OrganizationRefusal =
-  | typeof NAME_MISSING
-  | typeof SLUG_INVALID
-  | typeof TYPE_MISSING
+  | typeof ADMIN_NAME_MISSING
   | typeof TIMEZONE_UNCONFIRMED
   | typeof LEAVE_START_MISSING
-  | typeof ADMIN_NAME_MISSING
   | typeof ALLOWANCE_INVALID;
 
-/** The values the definer is called with, once the page has refused nothing. */
+/** The values the definer is called with (0086's five), once the page has refused nothing. */
 export interface OrganizationRequest {
-  readonly p_name: string;
-  readonly p_slug: string;
-  readonly p_organization_type: string;
+  readonly p_admin_name: string;
   readonly p_timezone: string;
   readonly p_leave_year_start_month: number;
   readonly p_leave_year_start_day: number;
-  readonly p_admin_name: string;
   readonly p_admin_leave_allowance_days: number;
 }
 
@@ -233,14 +177,11 @@ function wholeNumberWithin(value: string, low: number, high: number): number | n
 export function organizationRefusalsOf(form: OrganizationForm): readonly OrganizationRefusal[] {
   const refusals: OrganizationRefusal[] = [];
 
-  if (enteredWithin(form.name) === null) refusals.push(NAME_MISSING);
-  if (!slugFits(form.slug)) refusals.push(SLUG_INVALID);
-  if (enteredWithin(form.organizationType) === null) refusals.push(TYPE_MISSING);
+  if (enteredWithin(form.adminName) === null) refusals.push(ADMIN_NAME_MISSING);
   if (form.timezone === null || !zoneUsable(form.timezone)) refusals.push(TIMEZONE_UNCONFIRMED);
   if (wholeNumberWithin(form.leaveDay, 1, LEAVE_START_LAST_DAY) === null || wholeNumberWithin(form.leaveMonth, 1, 12) === null) {
     refusals.push(LEAVE_START_MISSING);
   }
-  if (enteredWithin(form.adminName) === null) refusals.push(ADMIN_NAME_MISSING);
   if (wholeNumberWithin(form.allowance, 0, ALLOWANCE_MAX) === null) refusals.push(ALLOWANCE_INVALID);
 
   return refusals;
@@ -251,13 +192,10 @@ export function organizationRequestOf(form: OrganizationForm): OrganizationReque
   if (organizationRefusalsOf(form).length > 0) return null;
 
   return {
-    p_name: enteredName(form.name) ?? '',
-    p_slug: form.slug,
-    p_organization_type: enteredName(form.organizationType) ?? '',
+    p_admin_name: enteredName(form.adminName) ?? '',
     p_timezone: form.timezone ?? '',
     p_leave_year_start_month: Number(form.leaveMonth.trim()),
     p_leave_year_start_day: Number(form.leaveDay.trim()),
-    p_admin_name: enteredName(form.adminName) ?? '',
     p_admin_leave_allowance_days: Number(form.allowance.trim()),
   };
 }
@@ -266,20 +204,11 @@ export function organizationRequestOf(form: OrganizationForm): OrganizationReque
 export function organizationRefusalMessageKey(
   refusal: OrganizationRefusal,
 ):
-  | 'signup.setup.error.name'
-  | 'signup.setup.error.slug'
-  | 'signup.setup.error.type'
   | 'signup.setup.error.timezone'
   | 'signup.setup.error.leaveStart'
   | 'signup.setup.error.adminName'
   | 'signup.setup.error.allowance' {
   switch (refusal) {
-    case NAME_MISSING:
-      return 'signup.setup.error.name';
-    case SLUG_INVALID:
-      return 'signup.setup.error.slug';
-    case TYPE_MISSING:
-      return 'signup.setup.error.type';
     case TIMEZONE_UNCONFIRMED:
       return 'signup.setup.error.timezone';
     case LEAVE_START_MISSING:
@@ -294,7 +223,6 @@ export function organizationRefusalMessageKey(
 // -------------------------------------------------------------- the answer
 
 export const ORGANIZATION_CREATED = 'ORGANIZATION_CREATED';
-export const SLUG_UNAVAILABLE = 'SLUG_UNAVAILABLE';
 export const TRY_LATER = 'TRY_LATER';
 export const ORGANIZATION_NOT_CREATABLE = 'ORGANIZATION_NOT_CREATABLE';
 export const ORGANIZATION_INPUT_INVALID = 'ORGANIZATION_INPUT_INVALID';
@@ -303,8 +231,7 @@ export const ORGANIZATION_TIMEZONE_UNKNOWN = 'ORGANIZATION_TIMEZONE_UNKNOWN';
 export const CREATE_UNAVAILABLE = 'CREATE_UNAVAILABLE';
 
 export type CreateOutcome =
-  | { readonly code: typeof ORGANIZATION_CREATED; readonly organizationId: string; readonly slug: string }
-  | { readonly code: typeof SLUG_UNAVAILABLE; readonly proposal: string }
+  | { readonly code: typeof ORGANIZATION_CREATED; readonly organizationId: string }
   | { readonly code: typeof TRY_LATER }
   | { readonly code: typeof ORGANIZATION_NOT_CREATABLE }
   | { readonly code: typeof ORGANIZATION_INPUT_INVALID; readonly refusal: OrganizationRefusal }
@@ -330,11 +257,8 @@ const INSUFFICIENT_PRIVILEGE = '42501';
 const INVALID_PARAMETER = '22023';
 const TOO_MANY_REQUESTS = 429;
 
-/** 0071's `detail` for each refused field, mapped to the page's own refusal. */
+/** 0086's `detail` for each refused field (0071's names), mapped to the page's own refusal. */
 const FIELD_REFUSALS: Readonly<Record<string, OrganizationRefusal>> = {
-  name: NAME_MISSING,
-  slug: SLUG_INVALID,
-  organization_type: TYPE_MISSING,
   leave_year_start: LEAVE_START_MISSING,
   admin_name: ADMIN_NAME_MISSING,
   admin_leave_allowance_days: ALLOWANCE_INVALID,
@@ -370,14 +294,11 @@ export function createOutcomeOf(answer: { data: unknown; error: RpcFailure | nul
 
   const code = stringField(data, 'code');
 
+  // No slug: 0086 generates it and answers none (AD-23 as amended). A
+  // `SLUG_UNAVAILABLE` is no answer of 0086's, so it reads as unavailable.
   if (code === ORGANIZATION_CREATED) {
     const organizationId = stringField(data, 'organizationId');
-    const slug = stringField(data, 'slug');
-    if (organizationId !== null && slug !== null) return { code, organizationId, slug };
-  }
-  if (code === SLUG_UNAVAILABLE) {
-    const proposal = stringField(data, 'proposal');
-    if (proposal !== null) return { code, proposal };
+    if (organizationId !== null) return { code, organizationId };
   }
   if (code === TRY_LATER) return { code };
 
@@ -385,7 +306,7 @@ export function createOutcomeOf(answer: { data: unknown; error: RpcFailure | nul
 }
 
 /**
- * *Stvori organizaciju*. The caller has refused what `organizationRefusalsOf`
+ * *Stvori svoj račun*. The caller has refused what `organizationRefusalsOf`
  * refuses; this refuses it again (no request).
  */
 export async function createOrganization(client: CreateOrganizationClient, form: OrganizationForm): Promise<CreateOutcome> {
@@ -489,26 +410,18 @@ export const NOTHING_TYPED = '';
 
 /** Each refusal's field, focused when it is the first one. */
 export const CREATE_FIELD_IDS: Readonly<Record<OrganizationRefusal, string>> = {
-  NAME_MISSING: 'create-organization-name',
-  SLUG_INVALID: 'create-organization-slug',
-  TYPE_MISSING: 'create-organization-type',
+  ADMIN_NAME_MISSING: 'create-organization-admin-name',
   TIMEZONE_UNCONFIRMED: 'create-organization-timezone',
   LEAVE_START_MISSING: 'create-organization-leave-day',
-  ADMIN_NAME_MISSING: 'create-organization-admin-name',
   ALLOWANCE_INVALID: 'create-organization-allowance',
 };
 
 /** The form's other element ids: the refusal notice and the hints it describes fields by. */
 export const CREATE_ELEMENT_IDS = {
   refusal: 'create-organization-refusal',
-  slugHint: 'create-organization-slug-hint',
-  slugRule: 'create-organization-slug-rule',
-  typeHint: 'create-organization-type-hint',
   timezoneHint: 'create-organization-timezone-hint',
   leaveMonth: 'create-organization-leave-month',
   allowanceHint: 'create-organization-allowance-hint',
-  slugProposal: 'create-organization-slug-proposal',
-  useProposal: 'create-organization-use-proposal',
 } as const;
 
 /** The allowance's longest entry: `32767` (review of 19.3). */

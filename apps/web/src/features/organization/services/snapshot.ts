@@ -126,9 +126,12 @@ export const ORGANIZATION_READ_STALE_MS = 300000;
  * (AD-24): whether the *Danas* card may be drawn at all. `founded_by` is mapped
  * to a boolean at parse and its uuid is never kept (D4); every member can
  * already select it, so no grant changed. `0074` ships before the SPA.
+ *
+ * `personal` (0086) joined for story 22.1 (AD-29): whether the organization
+ * is a personal account. Every member can select it; no session writes it.
  */
 export const ORGANIZATION_COLUMNS =
-  'id,slug,name,organization_type,timezone,locale,leave_year_start_month,leave_year_start_day,logo_path,brand_accent,uses_fire_ranks,email_notifications,minimum_members,carry_over_max_days,carry_over_expiry_month,carry_over_expiry_day,carry_over_first_leave_year,founded_by,onboarding_dismissed';
+  'id,slug,name,organization_type,timezone,locale,leave_year_start_month,leave_year_start_day,logo_path,brand_accent,uses_fire_ranks,email_notifications,minimum_members,carry_over_max_days,carry_over_expiry_month,carry_over_expiry_day,carry_over_first_leave_year,founded_by,onboarding_dismissed,personal';
 
 /**
  * The carry-over setting (story 13.4, `0057`): the most days that carry into a
@@ -209,6 +212,13 @@ export interface OrganizationSnapshot {
    * column (a fixture) reads `false`: no onboarding card.
    */
   readonly foundedBySignup: boolean;
+  /**
+   * Whether the organization is a PERSONAL ACCOUNT (`0086`, story 22.1,
+   * AD-29): one person, its own admin. The one fact the SPA's personal mode
+   * reads (22.2); no surface infers it from a count, a role or a team. Only
+   * the operator changes it. A row without the column (a fixture) reads `false`.
+   */
+  readonly personal: boolean;
   /**
    * Whether an admin hid the onboarding card (`0074`, AD-24), for every admin.
    * A row without the column reads `false`.
@@ -304,6 +314,7 @@ export interface OrganizationNameEdit {
   readonly carryOver?: never;
   readonly onboardingDismissed?: never;
   readonly foundedBySignup?: never;
+  readonly personal?: never;
 }
 
 /**
@@ -325,6 +336,7 @@ export interface OrganizationLeaveYearEdit {
   readonly carryOver?: never;
   readonly onboardingDismissed?: never;
   readonly foundedBySignup?: never;
+  readonly personal?: never;
 }
 
 /**
@@ -353,6 +365,7 @@ export interface OrganizationLogoEdit {
   readonly carryOver?: never;
   readonly onboardingDismissed?: never;
   readonly foundedBySignup?: never;
+  readonly personal?: never;
 }
 
 /**
@@ -402,6 +415,7 @@ export interface OrganizationAccentEdit {
   readonly carryOver?: never;
   readonly onboardingDismissed?: never;
   readonly foundedBySignup?: never;
+  readonly personal?: never;
 }
 
 /**
@@ -433,6 +447,7 @@ export interface OrganizationFireRanksEdit {
   readonly carryOver?: never;
   readonly onboardingDismissed?: never;
   readonly foundedBySignup?: never;
+  readonly personal?: never;
 }
 
 /**
@@ -457,6 +472,7 @@ export interface OrganizationEmailNotificationsEdit {
   readonly carryOver?: never;
   readonly onboardingDismissed?: never;
   readonly foundedBySignup?: never;
+  readonly personal?: never;
 }
 
 /**
@@ -482,6 +498,7 @@ export interface OrganizationMinimumMembersEdit {
   readonly carryOver?: never;
   readonly onboardingDismissed?: never;
   readonly foundedBySignup?: never;
+  readonly personal?: never;
 }
 
 /**
@@ -509,6 +526,7 @@ export interface OrganizationCarryOverEdit {
   readonly minimumMembers?: never;
   readonly onboardingDismissed?: never;
   readonly foundedBySignup?: never;
+  readonly personal?: never;
 }
 
 /**
@@ -534,6 +552,7 @@ export interface OrganizationOnboardingDismissedEdit {
   readonly minimumMembers?: never;
   readonly carryOver?: never;
   readonly foundedBySignup?: never;
+  readonly personal?: never;
 }
 
 /**
@@ -917,6 +936,8 @@ export function organizationSnapshotOf(row: unknown): OrganizationSnapshot | nul
     // dismissed", which draws no onboarding card.
     foundedBySignup: typeof fields['founded_by'] === 'string' && fields['founded_by'] !== '',
     onboardingDismissed: fields['onboarding_dismissed'] === true,
+    // STORY 22.1 (AD-29): lenient as the two above; a row without it is an organization.
+    personal: fields['personal'] === true,
   };
 }
 

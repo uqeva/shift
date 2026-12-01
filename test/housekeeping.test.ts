@@ -277,8 +277,9 @@ describe('the housekeeping job (story 19.5, AD-25, D-S7)', () => {
       ]);
       await client.query('set local role authenticated');
       const { rows } = await client.query<{ answer: { code: string } }>(
-        `select public.create_organization($1, $2, $3, $4, $5, $6, $7, $8) as answer`,
-        ['Udruga Primjer', `hk-${randomUUID().slice(0, 8)}`, 'Udruga', 'Europe/Zagreb', 1, 1, 'Ivana Horvat', 20],
+        // Story 22.1 (0086): the five-argument form; the slug is generated.
+        `select public.create_organization($1, $2, $3, $4, $5) as answer`,
+        ['Ivana Horvat', 'Europe/Zagreb', 1, 1, 20],
       );
       await client.query('reset role');
       await client.query("select set_config('request.jwt.claims', '', true)");

@@ -168,10 +168,13 @@ export const KEY_SOURCES = [
   // STORY 19.2: the signup screens, and their rules' message unions.
   // EIGHTY-EIGHT SINCE STORY 19.3: step 1's form and frame, and the signup link's password form.
   // NINETY SINCE STORY 19.4 (D10): the resend's name written once more, and its wait.
-  { name: 'the signup screens', file: SIGNUP_SCREEN, keys: translationKeys, strings: 90 },
+  // EIGHTY-ONE SINCE STORY 22.1 (UX-DR86): step 1 asks no organization name, slug
+  // or type (ten fewer), and signup names the way for companies (one more).
+  { name: 'the signup screens', file: SIGNUP_SCREEN, keys: translationKeys, strings: 81 },
   { name: 'the signup rules', file: SIGNUP_KEYS, keys: messageKeyUnions, strings: 10 },
   // STORY 19.3: step 1's rules, seven local refusals, three failures, and the two notices after an answer (review of 19.3).
-  { name: 'the create-organization rules', file: CREATE_ORGANIZATION_KEYS, keys: messageKeyUnions, strings: 12 },
+  // NINE SINCE STORY 22.1: four local refusals (no name, slug or type).
+  { name: 'the create-organization rules', file: CREATE_ORGANIZATION_KEYS, keys: messageKeyUnions, strings: 9 },
   { name: 'the not-found component', file: NOT_FOUND, keys: translationKeys, strings: 2 },
   // A148. THREE on the error screen: the heading, the lede and the retry.
   { name: 'the error screen', file: ERROR_SCREEN, keys: translationKeys, strings: 3 },
@@ -1305,7 +1308,8 @@ export const KEY_SOURCES = [
     // 176 SINCE STORY 21.16: the holiday record, `Blagdan`, and a team's field, `Ne radi na blagdane`.
     // 179 SINCE STORY 21.8: a swap's Personal Shift fields (0083).
     // 181 SINCE STORY 21.13: the floater role record, `Posao zamjene`, and a member's field, `Zamjena` (0084).
-    strings: 181,
+    // 182 SINCE STORY 22.1: an organization's field, `Osobni račun` (0086).
+    strings: 182,
   },
   {
     // STORY 21.4: *Ručni raspored* — the page, the grid and its legend, the
@@ -2129,7 +2133,8 @@ export const KEY_SOURCES = [
     file: MEMBER_WRITE_KEYS,
     keys: memberWriteKeys,
     // STORY 19.4: no level chosen and no allowance (O3).
-    strings: 68,
+    // SIXTY-NINE SINCE STORY 22.1: a personal account holds one person (0086).
+    strings: 69,
   },
   {
     // ELEVEN on the member list's rules: four column headings, two permission
