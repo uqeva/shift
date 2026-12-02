@@ -4712,10 +4712,13 @@ FD-12 not given, so the door stays shut). By the spec's checklist:
     /auth/v1//signup` is the signup route on both stacks (`200 {}` on
     staging, `429` on production once this host's mail budget was spent),
     not Kong's `404`; and a non-preflight `OPTIONS` to `admin-auth` answers
-    `401` with no `Access-Control-Allow-Methods`. `verify-exposure.sh` was
-    **not run**: it needs a machine off the host. On the host, production
+    `401` with no `Access-Control-Allow-Methods`. On the host, production
     publishes Postgres and Studio on `127.0.0.1` only and added no other
-    listener.
+    listener. **The exposure check from outside PASSED (2026-12-02):** the
+    founder probed the host's public IPv4 from their own computer, off the
+    host and off the tailnet, with `nc` on 5432, 8000, 3000 and 22: every
+    one timed out. SSH answers on the tailnet only. (A manual probe of
+    those four ports, not `verify-exposure.sh`'s full scan.)
 11. *A8, B9 and the bound* (#405's Kong change reached staging first, by
     `PATCH /services/<uuid>` with `main`'s compose and `PATCH …/storages` for
     `kong.yml`, the only `content:` file that differed, then Kong's container
@@ -4787,7 +4790,8 @@ only, and these values, each production's own.
 | `COOLIFY_WEB_UUID` / `COOLIFY_FUNCTIONS_UUID` | variables | production's `shift-web` application and stack |
 | `VITE_CONTACT_EMAIL` | variable | `info@<domain>` (required for production) |
 | `VITE_LEGAL_BASE_URL` | variable | `https://<domain>` |
-| `VITE_SIGNUP_ENABLED` | variable | unset (or `false`); `require-config.mjs` refuses anything else for production |
+| `VITE_SIGNUP_ENABLED` | variable | `true` once the door opens (story 20.10, §9.15 step 1); unset or anything but exactly `true` builds production with the signup screens off |
+| `SIGNUP_DOOR` | variable | story 20.10: `open` once §9.15 steps 2 and 3 are done, else unset or `shut`; the door check expects it (§8.1 step 13) |
 | `PRE_MIGRATION_BACKUP_AT` | variable | set only for a release with migrations, then cleared (§8.2 step 6) |
 | `SUPABASE_DB_PASSWORD` | secret | production's `SERVICE_PASSWORD_POSTGRES` |
 | `COOLIFY_API_TOKEN` | secret | a deploy-only token (§8.2) |
@@ -4814,7 +4818,7 @@ founder's dated terms and privacy texts and provider line, and no
 above); the required reviewers on the `production` Environment and the rest of
 §8.2 before `DEPLOY_ENABLED` (the Tailscale OAuth client, a deploy-only token,
 GHCR's read credential, `tailscale serve`), which also retires the loopback
-registry for production; `verify-exposure.sh` from a machine off the host; the
+registry for production; the
 two smoke cases that fail on both stacks (step 10); the B2 bucket and key and
 the full-stack drill from it, and the alert channel (both deferred by the
 founder until a first user). **Until B2 or a tailnet pull exists, production's
