@@ -3257,10 +3257,19 @@ reads `X-Forwarded-For` instead, which staging found empty (checklist A8).
 Since story 20.9 every auth route's pre-function sets `X-Forwarded-For` to
 the same resolved client, replacing whatever the client sent (Kong then
 appends its own peer after it, and GoTrue takes the first address), and the
-mail relay sends it beside `X-Real-IP`. Check it once on each stack after the
-compose change reaches it: sign in, then over the tailnet
-`select ip_address from auth.audit_log_entries order by created_at desc limit 1;`
-must name your own address, not an empty value or a Docker address.
+mail relay sends it beside `X-Real-IP`. **A8 as redefined (operator
+decision 2026-12-02, pending the founder's confirmation):** the pinned GoTrue
+(v2.196) never fills `auth.audit_log_entries.ip_address` (empty on every row
+of both stacks, before and after the change), but its own request log names
+the client Kong resolved, for every auth request. So the record of a client's
+address is **GoTrue's request log** (`remote_addr` on each line of
+`supabase-auth`'s container log, beside the `auth_event`), not the audit
+table. Check it once on each stack: sign in, once with a made-up
+`X-Forwarded-For`, then `docker logs supabase-auth-<uuid>` on the host: both
+`/token` lines' `remote_addr` must be your own public address, never the
+made-up one or a Docker address. The container log goes with the container
+(a restart through Coolify recreates it), so it is a short-lived record;
+FD-8 already accepts that it names addresses.
 
 **Kong's limits** are per client address (`rate-limiting`, `policy: local`),
 each an operator input defaulting to staging's value: the mail routes (signup,
@@ -3644,6 +3653,16 @@ history entries, 1 attempt, 1 account), which first refused a missing slug
 `dvd-mladost`'s verifier reports 0 mismatches as a dispatcher.
 `shift-ops jobs-check staging`, run 22 minutes after the restart, passed
 every check (no failed call in the window).
+**Kong's FD-10 change applied 2026-12-02** (#405, story 20.9 checklist step
+11; nothing else of staging changed): `main`'s compose sent by `PATCH
+/services/<uuid>`; of the `content:` files only `kong.yml` differed from the
+one Coolify wrote, so it alone was sent with `PATCH …/storages` (Coolify
+stores it without the final newline; otherwise byte-equal), and Kong's
+container alone restarted (its entrypoint renders `kong.yml` at start). The
+running Kong holds the eight `X-Forwarded-For` chunks and `RELAY_BOUND = 8`.
+B9 and the bound passed, A8 did not (§9.16, step 11). One cron call at the
+restart's second could not connect, within the jobs check's allowance; every
+other call since answered `200`.
 
 **What exists in Coolify.** A project `shift` with an environment `staging`
 (the founder's choice; the epic had named a project `shift-staging`), holding:
@@ -3665,8 +3684,8 @@ every check (no failed call in the window).
 server's public IPv4; no AAAA, so the public names are IPv4 only). Until then
 staging ran on `sslip.io` names of the server's IPv4; those routes are retired
 (an old name now gets Coolify's generic 503 page, like any unknown host).
-Production's names (`app.<domain>`, `api.<domain>`) are reserved for 20.9 and
-configured nowhere yet.
+Production's names (`app.<domain>`, `api.<domain>`) are production's since
+2026-12-02 (§9.16), in its own Coolify project `shift-production`.
 
 **The operator's inputs** are `staging.env.example`'s, with these differences
 (decided 2026-11-23, updated 2026-11-25):
@@ -4395,6 +4414,20 @@ image's `301` (with its CSP) to `https://<domain>/x?y=1`, and
 `http://www.<domain>/` goes `307` to `https://www.<domain>/`, `301` to the
 apex, and ends on `200`. Search Console is still the founder's step.
 
+**Redeployed 2026-12-02** (story 20.9 checklist step 15), now that production
+has its app: built from `main` with `LANDING_APP_URL=https://app.<domain>`,
+the same canonical origin, contact address, provider line and the founder's
+dated texts as before, `LANDING_INDEXABLE=1` and no `LANDING_SIGNUP_URL`;
+`probe-landing-image.sh` with the apex origin passed. The previous image was
+kept in the loopback registry under a dated tag (the rollback), the new one
+pushed under the application's tag and deployed. Live: the apex,
+`/uvjeti-koristenja`, `/privatnost` (both *Vrijede od* their date),
+`/sitemap.xml` (today's `lastmod`), `/robots.txt` and `/og-image.png` answer
+`200`; the page says `index, follow`; its three app links name
+`https://app.<domain>/` and none names staging; `https://www.<domain>/x?y=1`
+answers `301` to the apex. The app itself stays out of search
+(`X-Robots-Tag: noindex, nofollow` and the meta, §9.16 step 4).
+
 **Redeploying the page after a change (story 21.28 onwards).** Build from the
 commit with the environment's inputs, probe, then deploy as above:
 
@@ -4583,13 +4616,159 @@ backups (B2) and alert channel (ntfy) waived until the first real signups.
 
 ### 9.16 Production on Coolify (story 20.9)
 
-**Status (2026-12-02): prepared in the repository, not stood up.** Production
+**Status (2026-12-02): stood up, signup shut, no organization yet.** Production
 is the Coolify project `shift-production` on the same host as staging (H-1),
 stood up as §9.11 stood up staging, with the signup door **shut** (§9.15).
 Story 20.9's spec holds the ordered checklist of the operator's steps; this
-section is the configuration they use. Nothing here names a real host,
-address or secret: each `<…>` is filled in Coolify, in GitHub or on the host,
-never in this repository.
+section is the configuration they use, and *Stood up 2026-12-02* below is what
+was done. Nothing here names a real host, address or secret: each `<…>` is
+filled in Coolify, in GitHub or on the host, never in this repository.
+
+**Stood up 2026-12-02** (the founder's go of that day, migrations included;
+FD-12 not given, so the door stays shut). By the spec's checklist:
+
+1. *DNS* (the founder's): A records for `app.<domain>`, `api.<domain>`,
+   `<domain>` and `www.<domain>`, no AAAA.
+2. *Resend* (the founder's): the sending subdomain `mail.<domain>` verified,
+   two sending-only keys, one for `notify` and one for GoTrue (G1, FD-9: never
+   staging's, never each other's).
+3. *The stack.* The Coolify project `shift-production` (its environment
+   `production`) and the compose service from `main` through the API (`POST
+   /services`, `docker_compose_raw`, Kong's URL `https://api.<domain>:8000`,
+   `instant_deploy: false`), then `production.env.example`'s values through
+   `PATCH …/envs/bulk`: the sender `noreply@mail.<domain>` (GoTrue) and
+   `Smjenko <noreply@mail.<domain>>` (`notify`), a VAPID pair generated for
+   production with the app origin as its subject, both door switches `true`,
+   P-12's limits and production's resource limits. Coolify generated every
+   `SERVICE_PASSWORD_*` and both role JWTs (Kong is after GoTrue in the
+   compose now, so none was empty). H-6 and H-8, checked on the host from the
+   containers' environment: no secret empty, none a Supabase demo value, the
+   role JWTs' `iat` not the demo's, and no secret equal to staging's (the JWT
+   secret, both role JWTs, the Postgres password, the publishable and secret
+   keys, both invoke secrets, pg-meta's key, the VAPID pair, both Resend
+   keys). The values the stacks share are configuration only (the hook URIs,
+   the subjects, the sender). `SHIFT_PROXY_CIDR` held a documentation-range
+   placeholder for the first start, then the stack's own network's subnet
+   (§9.9), and the service was restarted. `GOTRUE_SMTP_PASS` was set last,
+   once `shift-web` answered, because a set key makes GoTrue fetch its
+   templates from the app origin at start; GoTrue then started with no
+   `auth-entrypoint:` line and `disable_signup` true.
+4. *`shift-web`* on `https://app.<domain>`, as staging's (port 8080, HTTPS
+   forced, `--read-only --tmpfs /tmp`, 64 MiB, 0.1 CPU), built with
+   production's API origin, publishable key and VAPID public key,
+   `VITE_CONTACT_EMAIL` (`info@<domain>`), `VITE_LEGAL_BASE_URL`
+   (`https://<domain>`) and **no** `VITE_SIGNUP_ENABLED`:
+   `require-config.mjs --environment production` accepted it,
+   `check-bundle.mjs` read 28 files (none secret-shaped), its maps were
+   deleted and `probe-web-image.sh` passed. Live with a Let's Encrypt
+   certificate, `http://` answering `302` to `https://`, every answer
+   carrying `X-Robots-Tag: noindex, nofollow` and the page the `noindex,
+   nofollow` meta. **Deviation: the images come from the loopback registry,
+   not GHCR.** No GHCR read credential exists on the host and the pipeline is
+   not enabled, so production's `shift-functions` and `shift-web` are built on
+   the host from `main` and pulled from the same loopback registry as
+   staging's (§9.11), under `:production` tags, as the public landing already
+   was. GHCR replaces it when deploys are enabled (§8.2 step 1).
+5. *Migrations and Vault.* With GoTrue and Storage healthy, `0001` to `0087`
+   pushed from nothing over the loopback (`?sslmode=disable`),
+   `check-migrations` clean (87 agree), then the service restarted so GoTrue
+   starts with the hooks' functions (§9.4). Vault holds `notify_url` and
+   `remind_url` on the internal gateway and both invoke secrets, each sent as
+   `COPY` data (§3a); `notify` answered the cron `200 NOTIFY_RAN` and
+   `remind` the cron's own call `200 REMIND_RAN`.
+6. *The pg_net revoke*, as `supabase_admin` (the grantor; deferred-work, the
+   withdrawn `0077`): EXECUTE on every function of schema `net` revoked from
+   `PUBLIC`, `anon` and `authenticated`, and granted to `postgres` (the owner
+   of `private.invoke_notify`/`invoke_remind` and the cron's role) and
+   `supabase_functions_admin` (the template's webhooks). `anon` and
+   `authenticated` now get *permission denied for function http_get*; the
+   cron and the door check still call it. Staging does not have it yet.
+7. *The `production` GitHub Environment*: deployment branches `main` only;
+   the variables `APP_ORIGINS`, `SUPABASE_API_URL`,
+   `SUPABASE_PUBLISHABLE_KEY`, `VAPID_PUBLIC_KEY`, `VITE_CONTACT_EMAIL`,
+   `VITE_LEGAL_BASE_URL`, `COOLIFY_WEB_UUID` and `COOLIFY_FUNCTIONS_UUID`;
+   `VITE_SIGNUP_ENABLED` unset. **Not yet:** the required reviewers (the
+   founder sets them: at least one person, the founder, and *Prevent
+   self-review* off while the founder is the only reviewer), `DB_HOST`,
+   `DB_PORT` and `COOLIFY_API_URL` (nothing is published on the tailnet yet),
+   and §8.2 step 3's four secrets.
+8. *The pilot organization*: skipped; none exists yet.
+9. *`DEPLOY_ENABLED`* stays unset: it waits on the Tailscale OAuth client for
+   `tag:ci` and its ACL, a deploy-only Coolify token, GHCR's read credential
+   on the host, `tailscale serve` of both stacks' Postgres ports and staging's
+   own Environment (§8.2). **The door check** (`scripts/ci/door-check.sh`,
+   §8.1 step 13) was run by hand on the host against production's Postgres,
+   with `psql` from the stack's own database image in a throwaway container
+   on the host network (the host has no `psql`): `open` is false and GoTrue
+   answers `disable_signup: true`. PASS.
+10. *The checks*, signed in as a throwaway organization's admin (below):
+    `/` and a deep route `200` with the SPA shell; the key probe
+    (`authenticated` with `organization_id`); the signup route Kong's `200 {}`
+    and no account made; `/auth/v1/otp` and `/auth/v1/settings` `404`; anon
+    reads `[]`, the member and the secret key read their one row; an unknown
+    key `401`, the root `404`, no `Server`, `Via` or `X-Kong-*` header;
+    `notify` `401 INVOKE_SECRET_REFUSED`, `admin-auth` `401
+    AUTHORIZATION_MISSING` without a token and `400 PAYLOAD_INVALID` with
+    one, an unknown function `404 FUNCTION_NOT_FOUND`, CORS for the app
+    origin only; the three cron jobs active, every `pg_net` answer `200`;
+    PGRST303 none in 20 fresh sign-ins; the feed's `404` for an unknown and a
+    revoked token one answer at about 261 ms; no probe marker in Kong's or
+    the functions' log; Kong logs the client's own address, never a spoofed
+    `X-Forwarded-For`. The CSP sweep over HTTPS (16 routes, both exports, a
+    logo upload through the signed URL): no violation, no failed request.
+    `smoke-production` (anonymous): 3 passed, 1 skipped (the sign-in) and 2
+    **failed, the same way on staging** (deferred-work): `POST
+    /auth/v1//signup` is the signup route on both stacks (`200 {}` on
+    staging, `429` on production once this host's mail budget was spent),
+    not Kong's `404`; and a non-preflight `OPTIONS` to `admin-auth` answers
+    `401` with no `Access-Control-Allow-Methods`. On the host, production
+    publishes Postgres and Studio on `127.0.0.1` only and added no other
+    listener. **The exposure check from outside PASSED (2026-12-02):** the
+    founder probed the host's public IPv4 from their own computer, off the
+    host and off the tailnet, with `nc` on 5432, 8000, 3000 and 22: every
+    one timed out. SSH answers on the tailnet only. (A manual probe of
+    those four ports, not `verify-exposure.sh`'s full scan.)
+11. *A8, B9 and the bound* (#405's Kong change reached staging first, by
+    `PATCH /services/<uuid>` with `main`'s compose and `PATCH …/storages` for
+    `kong.yml`, the only `content:` file that differed, then Kong's container
+    restarted; §9.11). **B9: PASS** on both stacks (a signup GoTrue refused
+    is logged `[crit] … AUTH_MAIL_RELAY signup 422`; no account, no mail).
+    **The bound: PASS** (no `BUSY` line in normal use). **A8: FAIL** on both
+    stacks: every row of `auth.audit_log_entries` has an empty `ip_address`
+    (all of staging's, before the change too), while GoTrue's own request
+    log names the client's own address, for a spoofed `X-Forwarded-For` as
+    well. The header reaches GoTrue; this GoTrue does not write it into that
+    column. Kong was not changed. **A8 was then redefined** (operator
+    decision 2026-12-02, pending the founder's confirmation): the client's
+    address is in GoTrue's request log, not the audit table (§9.9, *The
+    client's address*), and by that definition it PASSES on both stacks.
+12. *Backups* (B2 deferred by the founder until a first user):
+    `/etc/shift-ops/production.env` with `OFFSITE=off`,
+    `shift-ops install production` (the nightly backup and the jobs check),
+    one set taken (74 tables, latest migration `0087`), and `shift-ops
+    jobs-check production` passed (`housekeeping` has not run yet, noted, not
+    failed). Staging has no
+    tailnet pull configured (no `rrsync` line on the host), so production has
+    none either. The uptime workflow watches production: its three
+    `UPTIME_PRODUCTION_*` secrets are set, and a manual run passed all six
+    checks (both environments).
+13. *The drill*: `shift-ops drill production` from that local set into a
+    throwaway container and volume, removed after: PASS (74 tables and 251
+    rows equal the dump's, Vault 4/4 decrypt, 24 s). The full-stack drill
+    from the off-host copy waits on B2 (H-11).
+14. *Alerts* (ntfy deferred by the founder): no alert hook and no Coolify
+    notification; a failure is in the journal only (§9.13).
+15. *The landing* rebuilt and redeployed with `LANDING_APP_URL=https://app.<domain>`
+    (§9.14, *Redeployed 2026-12-02*).
+
+**The throwaway organization.** The checks of step 10 and 11 signed in as the
+admin of an organization provisioned for them (§7.2, its password generated
+into a root-only file and passed as a psql variable). Afterwards its logo was
+deleted through Storage's API with the secret key, then the organization, its
+auth user, its GoTrue audit rows and the `audit_events` rows it left (no
+foreign key, by design) were deleted. Production holds no organization and no
+user. GoTrue's and Kong's container logs still name its synthesized address
+until the containers are recreated (FD-8).
 
 **The names.** The app at `https://app.<domain>` (the `shift-web`
 application), the API at `https://api.<domain>` (Kong's domain in Coolify,
@@ -4623,7 +4802,8 @@ only, and these values, each production's own.
 | `COOLIFY_WEB_UUID` / `COOLIFY_FUNCTIONS_UUID` | variables | production's `shift-web` application and stack |
 | `VITE_CONTACT_EMAIL` | variable | `info@<domain>` (required for production) |
 | `VITE_LEGAL_BASE_URL` | variable | `https://<domain>` |
-| `VITE_SIGNUP_ENABLED` | variable | unset (or `false`); `require-config.mjs` refuses anything else for production |
+| `VITE_SIGNUP_ENABLED` | variable | `true` once the door opens (story 20.10, §9.15 step 1); unset or anything but exactly `true` builds production with the signup screens off |
+| `SIGNUP_DOOR` | variable | story 20.10: `open` once §9.15 steps 2 and 3 are done, else unset or `shut`; the door check expects it (§8.1 step 13) |
 | `PRE_MIGRATION_BACKUP_AT` | variable | set only for a release with migrations, then cleared (§8.2 step 6) |
 | `SUPABASE_DB_PASSWORD` | secret | production's `SERVICE_PASSWORD_POSTGRES` |
 | `COOLIFY_API_TOKEN` | secret | a deploy-only token (§8.2) |
@@ -4646,10 +4826,16 @@ uptime checks of §9.13 pointed at production's names.
 founder's dated terms and privacy texts and provider line, and no
 `LANDING_SIGNUP_URL` while the door is shut.
 
-**What production still waits on** (story 20.9's spec, *Founder inputs*):
-production's DNS records; the production Resend domain and its two keys; the
-B2 bucket and key; the alert channel; a passed restore drill; and the
-founder's go for production (story 20.9) and, separately, for opening signup
+**What production still waits on** (after 2026-12-02): the founder's
+confirmation of A8's redefinition (step 11 above); the required reviewers on the `production` Environment and the rest of
+§8.2 before `DEPLOY_ENABLED` (the Tailscale OAuth client, a deploy-only token,
+GHCR's read credential, `tailscale serve`), which also retires the loopback
+registry for production; the
+two smoke cases that fail on both stacks (step 10); the B2 bucket and key and
+the full-stack drill from it, and the alert channel (both deferred by the
+founder until a first user). **Until B2 or a tailnet pull exists, production's
+backups exist on the host only**: no off-host copy. Then the pilot
+organization (§7.2) and the go for the pilot; opening signup stays separate
 (FD-12, §9.15).
 
 ### 9.17 The daily signup report (story 20.10)
