@@ -192,16 +192,39 @@ export function vapidPairProblem(privateKey, publicKey, privateName = 'VAPID_PRI
 
 /**
  * Story 19.1 (AD-21's third switch): the build variables an environment may
- * not carry, whatever the job asks for. `VITE_SIGNUP_ENABLED` renders the
- * signup screens (from 19.2), and production opening is the founder's
- * decision at D-S5, made by a reviewed PR that changes this table, never by a
- * variable set on the environment. Unset, empty or exactly `false` passes.
+ * not carry, whatever the job asks for. Unset, empty or exactly `false`
+ * passes. Production refused `VITE_SIGNUP_ENABLED` here until the founder's
+ * go (FD-12, 2026-12-02); story 20.10, the reviewed PR of DEPLOY.md §9.15
+ * (H 6 step 1), lifted that refusal for production. An open door still needs
+ * `VITE_LEGAL_BASE_URL` (below) and production still needs
+ * `VITE_CONTACT_EMAIL`. Closing production for good is a PR that puts
+ * `production: ['VITE_SIGNUP_ENABLED']` back.
  *
  * @type {Readonly<Record<string, readonly string[]>>}
  */
-export const REFUSED_BY_ENVIRONMENT = {
-  production: ['VITE_SIGNUP_ENABLED'],
-};
+export const REFUSED_BY_ENVIRONMENT = {};
+
+/**
+ * Story 20.10 (DEPLOY.md §8.1 step 13, §9.15): the state the production
+ * deploy job's door check expects, from the `production` environment's
+ * `SIGNUP_DOOR` variable. Unset or empty is `shut`, the state production
+ * stands up in. Any other spelling is refused here, before anything deploys,
+ * so a typo cannot reach the check at the end of a release.
+ */
+export const SIGNUP_DOOR_STATES = ['shut', 'open'];
+
+/**
+ * Why `SIGNUP_DOOR` is not a state the door check knows, or `null`. Checked
+ * in every environment that sets it; only production's deploy job reads it.
+ *
+ * @param {Readonly<Record<string, string | undefined>>} env
+ * @returns {{ name: string, reason: string }[]}
+ */
+export function signupDoorProblems(env) {
+  const value = env['SIGNUP_DOOR'] ?? '';
+  if (value === '' || SIGNUP_DOOR_STATES.includes(value)) return [];
+  return [{ name: 'SIGNUP_DOOR', reason: 'is neither shut nor open (unset means shut)' }];
+}
 
 /**
  * The variables refused for this environment that are set to anything but
@@ -402,8 +425,16 @@ function main(argv) {
     );
   }
 
+  const door = signupDoorProblems(process.env);
+  for (const { name, reason } of door) {
+    process.stdout.write(
+      `::error title=Refused variable::${name} ${reason} for "${environment}" (story 20.10): set it to shut or open ` +
+        `on the "${environment}" environment, as the door stands (DEPLOY.md §8.1 step 13, §9.15).\n`,
+    );
+  }
+
   const found = problems(requirements, process.env);
-  if (found.length === 0 && refused.length === 0 && required.length === 0 && legal.length === 0) {
+  if (found.length === 0 && refused.length === 0 && required.length === 0 && legal.length === 0 && door.length === 0) {
     console.warn(`all ${String(specs.length)} required secrets and variables are set for ${environment}`);
     return;
   }
@@ -411,12 +442,13 @@ function main(argv) {
   // Annotations are read from stdout.
   for (const line of describe(found, environment)) process.stdout.write(`${line}\n`);
   console.error(
-    `${String(found.length + required.length)} required item(s) missing or invalid, ${String(refused.length + legal.length)} refused: ` +
+    `${String(found.length + required.length)} required item(s) missing or invalid, ${String(refused.length + legal.length + door.length)} refused: ` +
       [
         ...found.map(({ requirement }) => requirement.name),
         ...required.map(({ name }) => name),
         ...refused,
         ...legal.map(({ name }) => name),
+        ...door.map(({ name }) => name),
       ].join(', '),
   );
   process.exit(1);

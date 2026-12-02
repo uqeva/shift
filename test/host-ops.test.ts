@@ -8,8 +8,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 /**
  * Stories 20.7 and 20.8: `deploy/host/shift-ops.sh` (a stack's backups, the
- * restore drill, the jobs check and the alert hook) and its units. DEPLOY.md
- * §9.12 and §9.13 are the runbook.
+ * restore drill, the jobs check and the alert hook) and its units; story
+ * 20.10: the daily signup report. DEPLOY.md §9.12, §9.13 and §9.17 are the
+ * runbook.
  *
  * Two layers. The parts that touch neither Docker nor a database run for real
  * here (the configuration parser, retention, the COPY counter, the alert with
@@ -237,7 +238,7 @@ describe('shift-ops.sh, read-only towards the stack', () => {
 
   it('installs every source it lists, and the units it installs exist', () => {
     const listed = /readonly SOURCES=\(([^)]*)\)/.exec(script)?.[1]?.split(/\s+/).filter(Boolean) ?? [];
-    expect(listed.length).toBe(7);
+    expect(listed.length).toBe(9);
     for (const source of listed) expect(existsSync(join(hostRoot, source)), source).toBe(true);
   });
 });
@@ -270,6 +271,23 @@ describe('the units', () => {
     expect(values(unit('shift-alert@.service'), 'ExecStart')).toEqual(['/usr/local/sbin/shift-ops alert %i']);
   });
 
+  it('the signup report runs daily at 08:00 Europe/Zagreb, catches up a missed morning, and alerts on failure', () => {
+    const timer = unit('shift-signup-report@.timer');
+    expect(values(timer, 'OnCalendar')).toEqual(['*-*-* 8:00 Europe/Zagreb']);
+    expect(values(timer, 'Persistent')).toEqual(['true']);
+    const service = unit('shift-signup-report@.service');
+    expect(values(service, 'ExecStart')).toEqual(['/usr/local/sbin/shift-ops signup-report %i']);
+    expect(values(service, 'OnFailure')).toEqual(['shift-alert@%n.service']);
+    expect(values(service, 'Type')).toEqual(['oneshot']);
+    expect(values(service, 'UMask')).toEqual(['0077']);
+    expect(values(service, 'PrivateTmp')).toEqual(['yes']);
+  });
+
+  it('install enables the report timer only when the report is configured', () => {
+    const body = functionBody('do_install');
+    expect(body).toMatch(/if \[\[ \$SIGNUP_REPORT == resend \]\]; then\s+systemctl enable --now "shift-signup-report@\$ENV_NAME\.timer"\s+else\s+systemctl disable --now "shift-signup-report@\$ENV_NAME\.timer"/);
+  });
+
   it('the alert hook example fails until a delivery is chosen', () => {
     const hook = read('alert-hook.example');
     expect(hook.startsWith('#!/usr/bin/env bash\n')).toBe(true);
@@ -280,17 +298,27 @@ describe('the units', () => {
 describe('public repository', () => {
   const texts: [string, string][] = [
     ...['shift-ops.sh', 'ops.env.example', 'alert-hook.example'].map((path): [string, string] => [path, read(path)]),
-    ...['spec-20-7-backups-leave-the-host-and-a-restore-is-rehearsed.md', 'spec-20-8-someone-hears-when-shift-is-down.md'].map(
+    ...['shift-signup-report@.service', 'shift-signup-report@.timer'].map((name): [string, string] => [name, read(join('systemd', name))]),
+    ...[
+      'spec-20-7-backups-leave-the-host-and-a-restore-is-rehearsed.md',
+      'spec-20-8-someone-hears-when-shift-is-down.md',
+      'spec-20-10-open-production-signup-and-a-daily-signup-report.md',
+    ].map(
       (name): [string, string] => [name, readFileSync(join(repoRoot, '_bmad-output', 'implementation-artifacts', name), 'utf8')],
     ),
   ];
 
-  it('the tool, its examples and the two specs name no address, host or Coolify id of ours', () => {
+  it('the tool, its examples, the report units and the specs name no address, host or Coolify id of ours', () => {
     for (const [where, text] of texts) {
       for (const [address] of text.matchAll(/\b\d{1,3}(?:[.-]\d{1,3}){3}\b/g)) {
         expect(address.startsWith('127.'), `${where}: ${address}`).toBe(true);
       }
       expect(text, where).not.toMatch(/sslip\.io|\.ts\.net\b/);
+      // No real mail address: only placeholders (`<domain>`, `name@domain`).
+      for (const [address] of text.matchAll(/[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g)) {
+        if (/\.(?:service|timer|target)$/.test(address)) continue; // a systemd unit, not a mail address
+        expect(address, `${where}: ${address}`).toMatch(/@(?:domain|example\.(?:com|org|net|invalid)|[a-z.-]*\.invalid|noreply\.invalid)$/);
+      }
       // Coolify's resource ids: 24 lowercase letters and numbers, mixed.
       for (const [token] of text.matchAll(/\b[a-z0-9]{24}\b/g)) {
         expect(/[a-z]/.test(token) && /\d/.test(token), `${where}: ${token}`).toBe(false);
@@ -330,6 +358,7 @@ writeFileSync(
     '    if [[ $args == *pg_dumpall* ]]; then echo "-- roles"; exit 0; fi',
     '    sql="$args $(cat)"',
     '    case "$sql" in',
+    '      *address_kind*) echo "${STUB_REPORT:-}" ;;',
     '      *pg_postmaster_start_time*) echo "${STUB_UPTIME:-999999}" ;;',
     '      *"from cron.job j"*) job=$(grep -oE "jobname = .[a-z_]+" <<<"$sql" | cut -c12-); var="STUB_JOB_$job"; if [[ -n ${!var:-} ]]; then echo "${!var}"; fi ;;',
     '      *"group by answer"*) echo "${STUB_CALLS:-}" ;;',
@@ -483,5 +512,181 @@ describe('jobs-check, run against a stub docker', () => {
     expect(recovered.status).toBe(0);
     expect(recovered.stdout).toContain('RECOVERED: every check of staging passes again');
     expect(run(['jobs-check', 'staging'], OK_JOBS).stdout).not.toContain('RECOVERED');
+  });
+});
+
+// ------------------------------------------------------- the signup report
+
+/**
+ * Story 20.10: a `curl` on PATH that records what shift-ops sends to Resend:
+ * its arguments, its --config (stdin) and the JSON body (--data-binary @file),
+ * and answers $STUB_HTTP (200) with $STUB_ANSWER as the body.
+ */
+writeFileSync(
+  join(stubDir, 'curl'),
+  [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'mkdir -p "$STUB_MAIL"',
+    'printf "%s\\n" "$@" > "$STUB_MAIL/args"',
+    'cat > "$STUB_MAIL/config"',
+    'out=""',
+    'while [ "$#" -gt 0 ]; do',
+    '  case "$1" in',
+    '    --data-binary) cp "${2#@}" "$STUB_MAIL/body"; shift ;;',
+    '    -o) out="$2"; shift ;;',
+    '  esac',
+    '  shift',
+    'done',
+    'printf "%s" "${STUB_ANSWER:-ok}" > "$out"',
+    '[ -z "${STUB_CURL_FAILS:-}" ] || exit 7',
+    'printf "%s" "${STUB_HTTP:-200}"',
+    '',
+  ].join('\n'),
+  { mode: 0o755 },
+);
+
+describe('signup-report: the daily counts, mailed through Resend (story 20.10)', () => {
+  const KEY = `re_${'k'.repeat(32)}`;
+  const CONFIGURED = ['SIGNUP_REPORT=resend', 'REPORT_FROM=Smjenko <report@domain.invalid>', 'REPORT_TO=founder@domain.invalid'];
+  let worlds = 0;
+
+  /** A stack with the report configured, its key file at `mode`, and a mail record. */
+  function reporting(stub: Record<string, string>, options: { extra?: string[]; mode?: number; key?: string } = {}) {
+    worlds += 1;
+    const keyFile = join(scratch, `report-key-${worlds}`);
+    writeFileSync(keyFile, `${options.key ?? KEY}\n`, { mode: options.mode ?? 0o600 });
+    const world = stack(`report-${worlds}`, options.extra ?? [...CONFIGURED, `REPORT_KEY_FILE=${keyFile}`]);
+    const mail = join(scratch, `report-mail-${worlds}`);
+    const result = world.run(['signup-report', 'staging'], { STUB_MAIL: mail, ...stub });
+    const sent = (name: string) => (existsSync(join(mail, name)) ? readFileSync(join(mail, name), 'utf8') : '');
+    return { result, sent, world, mail };
+  }
+  const body = (sent: (name: string) => string) => JSON.parse(sent('body')) as { from: string; to: string[]; subject: string; text: string };
+
+  it('mails the counts in Croatian: new accounts, confirmed and unconfirmed, personal accounts founded, the running total', () => {
+    const { result, sent } = reporting({ STUB_REPORT: 'true|3|2|1|12|100|20' });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('sent the signup report of staging: 3 new accounts, 1 personal accounts founded');
+    const mail = body(sent);
+    expect(mail.from).toBe('Smjenko <report@domain.invalid>');
+    expect(mail.to).toEqual(['founder@domain.invalid']);
+    expect(mail.subject).toMatch(/^Smjenko \(staging\), \d{2}\.\d{2}\.\d{4}\.: 3 nova računa u 24 h$/);
+    expect(mail.text).toContain('Novi računi: 3\n  potvrđeni: 2\n  nepotvrđeni: 1\n');
+    expect(mail.text).toContain('Osnovani osobni računi: 1\n');
+    expect(mail.text).toContain('Ukupno osobnih računa: 12\n');
+    expect(mail.text).toContain('Vrata za registraciju (baza): otvorena');
+    expect(mail.text).toContain('Dnevne granice: 100 računa, 20 osobnih računa');
+    expect(mail.text).not.toContain('UPOZORENJE');
+    // To Resend's API, https only, the key on curl's stdin and nowhere else.
+    expect(sent('args')).toContain('https://api.resend.com/emails');
+    expect(sent('args')).toContain("=https");
+    expect(sent('args')).not.toContain(KEY);
+    expect(sent('config')).toBe(`header = "Authorization: Bearer ${KEY}"\n`);
+    expect(result.stdout + result.stderr).not.toContain(KEY);
+  });
+
+  it('also sends on a zero day: 0 novih', () => {
+    const { result, sent } = reporting({ STUB_REPORT: 'false|0|0|0|0|100|20' });
+    expect(result.status, result.stderr).toBe(0);
+    const mail = body(sent);
+    expect(mail.subject).toMatch(/: 0 novih računa u 24 h$/);
+    expect(mail.text).toContain('Novi računi: 0\n');
+    expect(mail.text).toContain('Vrata za registraciju (baza): zatvorena');
+  });
+
+  it.each([
+    [1, '1 novi račun'],
+    [2, '2 nova računa'],
+    [5, '5 novih računa'],
+    [11, '11 novih računa'],
+    [12, '12 novih računa'],
+    [21, '21 novi račun'],
+    [24, '24 nova računa'],
+  ])('counts %i as "%s"', (count, words) => {
+    const { result, sent } = reporting({ STUB_REPORT: `true|${String(count)}|0|0|0|100|20` });
+    expect(result.status, result.stderr).toBe(0);
+    expect(body(sent).subject).toMatch(new RegExp(`: ${words} u 24 h$`));
+  });
+
+  it('warns in the mail when a day reaches a ceiling', () => {
+    const { sent } = reporting({ STUB_REPORT: 'true|100|90|20|40|100|20' });
+    expect(body(sent).text).toContain('UPOZORENJE: dosegnuta dnevna granica računa');
+    expect(body(sent).text).toContain('UPOZORENJE: dosegnuta dnevna granica osobnih računa');
+  });
+
+  it('carries counts only: the query selects no address, and nothing but digits reaches the mail from the database', () => {
+    const query = functionBody('report_counts');
+    expect(query).toContain("private.address_kind(u.email) = 'email'");
+    expect(query).toContain('o.founded_by is not null');
+    expect(query).toContain('where o.personal');
+    // Every column is a count or a setting: no email, name or id is selected.
+    expect(query).not.toMatch(/select\s+(u\.email|o\.name|o\.slug|u\.id)/);
+    expect(query.match(/select count\(\*\)/g)).toHaveLength(4);
+    const smuggled = reporting({ STUB_REPORT: 'true|someone@domain.invalid|0|0|0|100|20' });
+    expect(smuggled.result.status).toBe(1);
+    expect(smuggled.result.stderr).toContain('not a count');
+    expect(smuggled.sent('body')).toBe('');
+  });
+
+  it('prints the message with --print and sends nothing', () => {
+    worlds += 1;
+    const world = stack(`report-print-${worlds}`);
+    const mail = join(scratch, `report-print-mail-${worlds}`);
+    const result = world.run(['signup-report', 'staging', '--print'], { STUB_MAIL: mail, STUB_REPORT: 'true|0|0|0|0|100|20' });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toMatch(/^Subject: Smjenko \(staging\), .*: 0 novih računa u 24 h$/m);
+    expect(existsSync(mail)).toBe(false);
+  });
+
+  it('refuses to send while the report is off', () => {
+    worlds += 1;
+    const world = stack(`report-off-${worlds}`);
+    const result = world.run(['signup-report', 'staging'], { STUB_REPORT: 'true|0|0|0|0|100|20' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('SIGNUP_REPORT is off');
+  });
+
+  it('fails (and so alerts) when Resend refuses, cannot be reached, or the key file is open, missing or not a key', () => {
+    const refused = reporting({ STUB_REPORT: 'true|1|1|0|1|100|20', STUB_HTTP: '403', STUB_ANSWER: '{"name":"restricted_api_key"}' });
+    expect(refused.result.status).toBe(1);
+    expect(refused.result.stderr).toContain('Resend refused the report (403): {"name":"restricted_api_key"}');
+    const down = reporting({ STUB_REPORT: 'true|1|1|0|1|100|20', STUB_CURL_FAILS: '1' });
+    expect(down.result.status).toBe(1);
+    expect(down.result.stderr).toContain('Resend could not be reached');
+    const open = reporting({ STUB_REPORT: 'true|1|1|0|1|100|20' }, { mode: 0o644 });
+    expect(open.result.stderr).toContain('is open to others');
+    expect(open.sent('args')).toBe('');
+    const notKey = reporting({ STUB_REPORT: 'true|1|1|0|1|100|20' }, { key: 'sk_live_x' });
+    expect(notKey.result.stderr).toContain('does not hold a Resend key');
+    const missing = reporting({ STUB_REPORT: 'true|1|1|0|1|100|20' }, { extra: [...CONFIGURED, `REPORT_KEY_FILE=${join(scratch, 'no-such-key')}`] });
+    expect(missing.result.stderr).toContain('no Resend key at');
+  });
+
+  it.each([
+    ['an unknown mode', ['SIGNUP_REPORT=smtp'], /SIGNUP_REPORT is off or resend/],
+    ['no sender', ['SIGNUP_REPORT=resend', 'REPORT_TO=a@domain.invalid'], /REPORT_FROM/],
+    ['a sender with a quote', ['SIGNUP_REPORT=resend', 'REPORT_FROM=x"@domain.invalid', 'REPORT_TO=a@domain.invalid'], /REPORT_FROM/],
+    ['no recipient', ['SIGNUP_REPORT=resend', 'REPORT_FROM=r@domain.invalid'], /REPORT_TO/],
+    ['a malformed recipient', ['SIGNUP_REPORT=resend', 'REPORT_FROM=r@domain.invalid', 'REPORT_TO=a@domain.invalid,b@domain.invalid'], /REPORT_TO: not an address/],
+    ['six recipients', ['SIGNUP_REPORT=resend', 'REPORT_FROM=r@domain.invalid', `REPORT_TO=${'a@domain.invalid '.repeat(6).trim()}`], /at most five/],
+    ['a relative key file', ['SIGNUP_REPORT=resend', 'REPORT_FROM=r@domain.invalid', 'REPORT_TO=a@domain.invalid', 'REPORT_KEY_FILE=key'], /REPORT_KEY_FILE/],
+  ])('refuses %s', (_, lines, message) => {
+    const { status, stderr } = ops(['config', 'staging'], {
+      etc: etcWith(`report-bad-${lines.join('-').replace(/\W/g, '')}`, ['SERVICE_UUID=abc123def456', ...lines]),
+    });
+    expect(status).toBe(1);
+    expect(stderr).toMatch(message);
+  });
+
+  it('shows the report in the effective configuration, off by default', () => {
+    expect(ops(['config', 'staging'], { etc: etcWith('report-default', ['SERVICE_UUID=abc123def456']) }).stdout).toContain(
+      'signup report          off',
+    );
+    const on = ops(['config', 'staging'], {
+      etc: etcWith('report-on', ['SERVICE_UUID=abc123def456', ...CONFIGURED]),
+    });
+    expect(on.status, on.stderr).toBe(0);
+    expect(on.stdout).toContain('signup report          daily 08:00 Europe/Zagreb, through Resend');
   });
 });

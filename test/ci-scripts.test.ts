@@ -21,6 +21,7 @@ import {
   problems,
   refusedFor,
   requiredFor,
+  signupDoorProblems,
   vapidPairProblem,
 } from '../scripts/ci/require-config.mjs';
 import { rewriteAuthUrls, stripComment, withoutLocalRateLimits } from '../scripts/ci/set-auth-urls.mjs';
@@ -480,27 +481,45 @@ describe('require-config: a deploy names what it is missing', () => {
     expect(passed.status).toBe(0);
   });
 
-  it('refuses VITE_SIGNUP_ENABLED for production, whatever the job asks for (story 19.1, AD-21)', () => {
-    expect(refusedFor('production', { VITE_SIGNUP_ENABLED: 'true' })).toEqual(['VITE_SIGNUP_ENABLED']);
-    expect(refusedFor('production', { VITE_SIGNUP_ENABLED: '1' })).toEqual(['VITE_SIGNUP_ENABLED']);
-    expect(refusedFor('production', { VITE_SIGNUP_ENABLED: 'False' })).toEqual(['VITE_SIGNUP_ENABLED']);
-    expect(refusedFor('production', { VITE_SIGNUP_ENABLED: 'false' })).toEqual([]);
-    expect(refusedFor('production', { VITE_SIGNUP_ENABLED: '' })).toEqual([]);
+  it('lets production build with VITE_SIGNUP_ENABLED since the founder’s go, keeping its other requirements (stories 19.1, 20.10)', () => {
+    // Story 20.10 (FD-12, DEPLOY.md §9.15, H 6 step 1): no environment refuses the switch any more.
+    for (const value of ['true', '1', 'False', 'false', '']) {
+      expect(refusedFor('production', { VITE_SIGNUP_ENABLED: value })).toEqual([]);
+      expect(refusedFor('staging', { VITE_SIGNUP_ENABLED: value })).toEqual([]);
+    }
     expect(refusedFor('production', {})).toEqual([]);
-    expect(refusedFor('staging', { VITE_SIGNUP_ENABLED: 'true' })).toEqual([]);
 
     const args = ['--environment', 'production', 'var:SUPABASE_PROJECT_REF'];
-    const refused = run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_SIGNUP_ENABLED: 'true' });
-    expect(refused.status).toBe(1);
-    expect(refused.stdout).toContain('::error title=Refused variable::VITE_SIGNUP_ENABLED is set for "production"');
+    const opened = run('require-config.mjs', args, {
+      SUPABASE_PROJECT_REF: 'x',
+      VITE_SIGNUP_ENABLED: 'true',
+      VITE_CONTACT_EMAIL: CONTACT,
+      VITE_LEGAL_BASE_URL: LEGAL_BASE,
+    });
+    expect(opened.status, opened.stdout).toBe(0);
+    expect(opened.stdout).not.toContain('Refused variable');
+    // Production still needs a real contact address, and an open door still needs the legal base.
+    const noContact = run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_SIGNUP_ENABLED: 'true', VITE_LEGAL_BASE_URL: LEGAL_BASE });
+    expect(noContact.status).toBe(1);
+    expect(noContact.stdout).toContain('::error title=Required variable::VITE_CONTACT_EMAIL is not set for "production"');
+    const noLegal = run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_SIGNUP_ENABLED: 'true', VITE_CONTACT_EMAIL: CONTACT });
+    expect(noLegal.status).toBe(1);
+    expect(noLegal.stdout).toContain('::error title=Refused variable::VITE_LEGAL_BASE_URL is not set, and VITE_SIGNUP_ENABLED opens the signup door for "production"');
     expect(run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_CONTACT_EMAIL: CONTACT }).status).toBe(0);
-    expect(
-      run('require-config.mjs', ['--environment', 'staging', 'var:SUPABASE_PROJECT_REF'], {
-        SUPABASE_PROJECT_REF: 'x',
-        VITE_SIGNUP_ENABLED: 'true',
-        VITE_LEGAL_BASE_URL: LEGAL_BASE,
-      }).status,
-    ).toBe(0);
+  });
+
+  it('accepts SIGNUP_DOOR unset, shut or open only, before anything deploys (story 20.10)', () => {
+    for (const value of [undefined, '', 'shut', 'open']) expect(signupDoorProblems({ SIGNUP_DOOR: value })).toEqual([]);
+    for (const value of ['Open', 'true', 'closed', ' open']) {
+      expect(signupDoorProblems({ SIGNUP_DOOR: value })).toEqual([
+        { name: 'SIGNUP_DOOR', reason: 'is neither shut nor open (unset means shut)' },
+      ]);
+    }
+    const args = ['--environment', 'production', 'var:SUPABASE_PROJECT_REF'];
+    const refused = run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_CONTACT_EMAIL: CONTACT, SIGNUP_DOOR: 'opened' });
+    expect(refused.status).toBe(1);
+    expect(refused.stdout).toContain('::error title=Refused variable::SIGNUP_DOOR is neither shut nor open');
+    expect(run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_CONTACT_EMAIL: CONTACT, SIGNUP_DOOR: 'open' }).status).toBe(0);
   });
 
   it('refuses an open signup door without a valid VITE_LEGAL_BASE_URL, in every environment (story 22.5, O2)', () => {

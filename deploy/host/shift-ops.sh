@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Stories 20.7 and 20.8: a stack's backups, its restore drill, and the on-host
-# checks that tell the founder when something stopped. DEPLOY.md §9.12 and
-# §9.13 are the runbook; read them before running anything here.
+# checks that tell the founder when something stopped; story 20.10: the daily
+# signup report. DEPLOY.md §9.12, §9.13 and §9.17 are the runbook; read them
+# before running anything here.
 #
 #   shift-ops.sh backup <env> [--manual <label>]  write a backup set (the timer's job)
 #   shift-ops.sh drill <env> [<set directory>]    restore a set into a throwaway database
 #   shift-ops.sh jobs-check <env>                 cron jobs, pg_net answers, backup age
+#   shift-ops.sh signup-report <env> [--print]    the daily signup counts, mailed (story 20.10)
 #   shift-ops.sh list <env>                       the sets on this host
 #   shift-ops.sh prune <directory> <keep>         keep the newest <keep> complete sets
 #   shift-ops.sh config <env>                     the effective configuration
@@ -50,7 +52,9 @@ readonly SOURCES=(
   systemd/shift-backup@.service systemd/shift-backup@.timer
   systemd/shift-jobs-check@.service systemd/shift-jobs-check@.timer
   systemd/shift-alert@.service ops.env.example alert-hook.example
+  systemd/shift-signup-report@.service systemd/shift-signup-report@.timer
 )
+readonly RESEND_API=https://api.resend.com/emails
 
 die() {
   printf 'shift-ops: %s\n' "$*" >&2
@@ -100,6 +104,10 @@ load_config() {
   BACKUP_MAX_AGE_HOURS=26
   DISK_MAX_PERCENT=85
   ALERT_REPEAT_HOURS=6
+  SIGNUP_REPORT=off
+  REPORT_FROM=""
+  REPORT_TO=""
+  REPORT_KEY_FILE=$ETC_DIR/resend-report.key
 
   # KEY=VALUE lines only, known keys only: the file is read, never sourced.
   local line key value
@@ -112,7 +120,8 @@ load_config() {
       SERVICE_UUID | DB_CONTAINER | BACKUP_VOLUMES | BACKUP_DIR | KEEP_DAILY | KEEP_WEEKLY | \
         KEEP_MANUAL | WEEKLY_DAY | BACKUP_TZ | OFFSITE | RCLONE_REMOTE | RCLONE_CONFIG | \
         DRILL_MEMORY | JOBS | JOBS_WINDOW_MINUTES | JOBS_MAX_FAILED_CALLS | \
-        BACKUP_MAX_AGE_HOURS | DISK_MAX_PERCENT | ALERT_REPEAT_HOURS)
+        BACKUP_MAX_AGE_HOURS | DISK_MAX_PERCENT | ALERT_REPEAT_HOURS | \
+        SIGNUP_REPORT | REPORT_FROM | REPORT_TO | REPORT_KEY_FILE)
         printf -v "$key" '%s' "$value"
         ;;
       *) die "$file: unknown key $key" ;;
@@ -157,6 +166,33 @@ validate_config() {
   [[ $BACKUP_MAX_AGE_HOURS =~ ^[0-9]{1,4}$ ]] || die "$file: BACKUP_MAX_AGE_HOURS is a number (0: not checked)"
   [[ $DISK_MAX_PERCENT =~ ^[0-9]{1,2}$ ]] || die "$file: DISK_MAX_PERCENT is 0 (not checked) to 99"
   is_count "$ALERT_REPEAT_HOURS" || die "$file: ALERT_REPEAT_HOURS must be at least 1"
+  case $SIGNUP_REPORT in
+    off) ;;
+    resend)
+      is_sender "$REPORT_FROM" || die "$file: SIGNUP_REPORT=resend needs REPORT_FROM as name@domain or Name <name@domain>"
+      [[ -n $REPORT_TO ]] || die "$file: SIGNUP_REPORT=resend needs REPORT_TO (one to five addresses, space-separated)"
+      local count=0
+      for item in $REPORT_TO; do
+        is_address "$item" || die "$file: REPORT_TO: not an address: $item"
+        count=$((count + 1))
+      done
+      ((count <= 5)) || die "$file: REPORT_TO: at most five addresses"
+      [[ $REPORT_KEY_FILE =~ ^/[A-Za-z0-9._/-]+$ && $REPORT_KEY_FILE != *..* ]] ||
+        die "$file: REPORT_KEY_FILE must be an absolute path"
+      ;;
+    *) die "$file: SIGNUP_REPORT is off or resend" ;;
+  esac
+}
+
+# An address the report may be sent from or to: no quote, backslash, space or
+# control character can reach the JSON or the header.
+is_address() { [[ $1 =~ ^[A-Za-z0-9._+-]{1,64}@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]]; }
+is_sender() {
+  if [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9\ ._-]{0,62}\ \<([^<>]+)\>$ ]]; then
+    is_address "${BASH_REMATCH[1]}"
+  else
+    is_address "$1"
+  fi
 }
 
 show_config() {
@@ -176,6 +212,11 @@ show_config() {
   say "disk                   at most ${DISK_MAX_PERCENT}% used (0: not checked)"
   say "repeated alert         every ${ALERT_REPEAT_HOURS}h while the same checks fail"
   say "alert hook             $ETC_DIR/alert-hook (if present)"
+  if [[ $SIGNUP_REPORT == resend ]]; then
+    say "signup report          daily 08:00 Europe/Zagreb, through Resend, from $REPORT_FROM to $REPORT_TO (key $REPORT_KEY_FILE)"
+  else
+    say "signup report          off"
+  fi
 }
 
 volume_names() {
@@ -702,6 +743,130 @@ report_failures() {
   die "$# check(s) failed for $ENV_NAME"
 }
 
+# ------------------------------------------------------------ signup report
+
+# Story 20.10: the daily signup report. Counts only, never an address of
+# anyone who signed up: the query below answers numbers alone. It reuses
+# supabase/operator/signup-report.sql's definitions (an account is an
+# email-identity `auth.users` row, `private.address_kind`; an organization
+# founded by signup has `founded_by`; a personal account is `personal`).
+# Read-only, like every other query here.
+report_counts() {
+  psql_ro <<'SQL'
+select concat_ws('|',
+  coalesce((select s.open::text from private.signup_settings as s where s.id), 'none'),
+  (select count(*) from auth.users as u
+    where u.created_at > now() - interval '24 hours' and private.address_kind(u.email) = 'email'),
+  (select count(*) from auth.users as u
+    where u.created_at > now() - interval '24 hours' and private.address_kind(u.email) = 'email'
+      and u.email_confirmed_at is not null),
+  (select count(*) from public.organizations as o
+    where o.founded_by is not null and o.created_at > now() - interval '24 hours'),
+  (select count(*) from public.organizations as o where o.personal),
+  coalesce((select s.accounts_per_day::text from private.signup_settings as s where s.id), 'none'),
+  coalesce((select s.organizations_per_day::text from private.signup_settings as s where s.id), 'none'));
+SQL
+}
+
+# Croatian count words: 1 novi račun, 2 nova računa, 5 novih računa (and 0,
+# 11 to 14).
+novih() {
+  local n=$1
+  if ((n % 10 == 1 && n % 100 != 11)); then
+    printf '%s novi račun' "$n"
+  elif ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14))); then
+    printf '%s nova računa' "$n"
+  else
+    printf '%s novih računa' "$n"
+  fi
+}
+
+# A JSON string: the report's text is ours, but escape it all the same.
+json_string() {
+  local text=$1
+  text=${text//\\/\\\\}
+  text=${text//\"/\\\"}
+  text=${text//$'\t'/\\t}
+  text=${text//$'\r'/}
+  text=${text//$'\n'/\\n}
+  printf '"%s"' "$text"
+}
+
+do_signup_report() {
+  local print_only=$1 row door accounts confirmed founded personal accounts_ceiling founded_ceiling
+  local day subject text
+  if [[ $print_only != yes ]]; then
+    need_root
+    [[ $SIGNUP_REPORT == resend ]] || die "SIGNUP_REPORT is off for $ENV_NAME (DEPLOY.md §9.17)"
+  fi
+  need_db
+  row=$(report_counts) || die "the database did not answer"
+  IFS='|' read -r door accounts confirmed founded personal accounts_ceiling founded_ceiling <<<"$row"
+  local value
+  for value in "$accounts" "$confirmed" "$founded" "$personal"; do
+    [[ $value =~ ^[0-9]{1,9}$ ]] || die "the database answered something that is not a count"
+  done
+  case $door in true) door=otvorena ;; false) door=zatvorena ;; *) door="nepoznata (nema retka)" ;; esac
+
+  day=$(TZ=Europe/Zagreb date +%d.%m.%Y.)
+  subject="Smjenko ($ENV_NAME), $day: $(novih "$accounts") u 24 h"
+  text="Smjenko ($ENV_NAME): registracije u zadnja 24 sata, do $(TZ=Europe/Zagreb date '+%d.%m.%Y. %H:%M') (Europe/Zagreb)
+
+Novi računi: $accounts
+  potvrđeni: $confirmed
+  nepotvrđeni: $((accounts - confirmed))
+Osnovani osobni računi: $founded
+Ukupno osobnih računa: $personal
+
+Vrata za registraciju (baza): $door
+Dnevne granice: $accounts_ceiling računa, $founded_ceiling osobnih računa"
+  if [[ $accounts_ceiling =~ ^[0-9]+$ ]] && ((accounts >= accounts_ceiling)); then
+    text+=$'\n'"UPOZORENJE: dosegnuta dnevna granica računa (DEPLOY.md §9.15, A10)"
+  fi
+  if [[ $founded_ceiling =~ ^[0-9]+$ ]] && ((founded >= founded_ceiling)); then
+    text+=$'\n'"UPOZORENJE: dosegnuta dnevna granica osobnih računa (DEPLOY.md §9.15, A10)"
+  fi
+  text+=$'\n\n'"Samo brojevi, bez adresa. Pojedinosti: signup-report.sql preko tailneta (DEPLOY.md §9.10)."
+
+  if [[ $print_only == yes ]]; then
+    say "Subject: $subject"
+    say ""
+    say "$text"
+    return 0
+  fi
+  send_report "$subject" "$text"
+  say "sent the signup report of $ENV_NAME: $accounts new accounts, $founded personal accounts founded"
+}
+
+# Resend's HTTP API with a sending-only key read from a root-only file. The
+# key goes to curl on stdin (its --config), never on a command line, in the
+# environment or in the journal.
+send_report() {
+  local subject=$1 text=$2 key recipients="" item body answer status
+  [[ -f $REPORT_KEY_FILE ]] || die "no Resend key at $REPORT_KEY_FILE (DEPLOY.md §9.17)"
+  if [[ $(id -u) -eq 0 ]]; then
+    [[ $(stat -c '%u' "$REPORT_KEY_FILE") == 0 ]] || die "$REPORT_KEY_FILE is not root's"
+  fi
+  if (($(stat -c '%#a' "$REPORT_KEY_FILE") & 8#077)); then die "$REPORT_KEY_FILE is open to others (make it 0600)"; fi
+  key=$(head -n 1 -- "$REPORT_KEY_FILE")
+  [[ $key =~ ^re_[A-Za-z0-9_-]+$ ]] || die "$REPORT_KEY_FILE does not hold a Resend key (re_…)"
+  command -v curl >/dev/null || die "curl is not installed"
+
+  for item in $REPORT_TO; do recipients+="${recipients:+,}$(json_string "$item")"; done
+  body=$(mktemp)
+  answer=$(mktemp)
+  # shellcheck disable=SC2064 # the two paths are fixed now, on purpose
+  trap "rm -f -- '$body' '$answer'" EXIT
+  printf '{"from":%s,"to":[%s],"subject":%s,"text":%s}' \
+    "$(json_string "$REPORT_FROM")" "$recipients" "$(json_string "$subject")" "$(json_string "$text")" >"$body"
+  status=$(printf 'header = "Authorization: Bearer %s"\n' "$key" |
+    curl --silent --show-error --proto '=https' --max-time 30 --config - \
+      -H 'Content-Type: application/json' --data-binary @"$body" -o "$answer" -w '%{http_code}' \
+      "$RESEND_API") || die "Resend could not be reached; no report sent"
+  [[ $status == 200 ]] ||
+    die "Resend refused the report ($status): $(head -c 300 -- "$answer" | tr -d '\n')"
+}
+
 # -------------------------------------------------------------------- alert
 
 # shift-alert@<unit>.service runs this when a unit fails (OnFailure). The
@@ -750,6 +915,12 @@ do_install() {
   install -d -m 0700 "$BACKUP_DIR"
   systemctl daemon-reload
   systemctl enable --now "shift-backup@$ENV_NAME.timer"
+  # Story 20.10: the daily signup report, only once it is configured.
+  if [[ $SIGNUP_REPORT == resend ]]; then
+    systemctl enable --now "shift-signup-report@$ENV_NAME.timer"
+  else
+    systemctl disable --now "shift-signup-report@$ENV_NAME.timer" 2>/dev/null || true
+  fi
   if [[ $with_jobs == yes ]]; then
     systemctl enable --now "shift-jobs-check@$ENV_NAME.timer"
   else
@@ -762,7 +933,7 @@ do_install() {
 
 main() {
   [[ $# -ge 1 ]] || {
-    sed -n '5,15p' "$SELF" | sed 's/^# \{0,1\}//'
+    sed -n '7,16p' "$SELF" | sed 's/^# \{0,1\}//'
     exit 2
   }
   local command=$1
@@ -782,6 +953,11 @@ main() {
       [[ $# -eq 1 ]] || die "usage: jobs-check <env>"
       load_config "$1"
       do_jobs_check
+      ;;
+    signup-report)
+      [[ $# -eq 1 || ($# -eq 2 && $2 == --print) ]] || die "usage: signup-report <env> [--print]"
+      load_config "$1"
+      if [[ $# -eq 2 ]]; then do_signup_report yes; else do_signup_report no; fi
       ;;
     list)
       [[ $# -eq 1 ]] || die "usage: list <env>"

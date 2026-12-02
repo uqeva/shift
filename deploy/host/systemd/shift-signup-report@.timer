@@ -1,0 +1,13 @@
+# Story 20.10: the daily signup report at 08:00 Europe/Zagreb, a zero day
+# included. Persistent: a morning the host was down is caught up at the next
+# boot (the counts are always the 24 hours before the run).
+[Unit]
+Description=Shift: daily signup report of the %i stack
+
+[Timer]
+OnCalendar=*-*-* 8:00 Europe/Zagreb
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
