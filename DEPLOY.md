@@ -3257,10 +3257,19 @@ reads `X-Forwarded-For` instead, which staging found empty (checklist A8).
 Since story 20.9 every auth route's pre-function sets `X-Forwarded-For` to
 the same resolved client, replacing whatever the client sent (Kong then
 appends its own peer after it, and GoTrue takes the first address), and the
-mail relay sends it beside `X-Real-IP`. Check it once on each stack after the
-compose change reaches it: sign in, then over the tailnet
-`select ip_address from auth.audit_log_entries order by created_at desc limit 1;`
-must name your own address, not an empty value or a Docker address.
+mail relay sends it beside `X-Real-IP`. **A8 as redefined (operator
+decision 2026-12-02, pending the founder's confirmation):** the pinned GoTrue
+(v2.196) never fills `auth.audit_log_entries.ip_address` (empty on every row
+of both stacks, before and after the change), but its own request log names
+the client Kong resolved, for every auth request. So the record of a client's
+address is **GoTrue's request log** (`remote_addr` on each line of
+`supabase-auth`'s container log, beside the `auth_event`), not the audit
+table. Check it once on each stack: sign in, once with a made-up
+`X-Forwarded-For`, then `docker logs supabase-auth-<uuid>` on the host: both
+`/token` lines' `remote_addr` must be your own public address, never the
+made-up one or a Docker address. The container log goes with the container
+(a restart through Coolify recreates it), so it is a short-lived record;
+FD-8 already accepts that it names addresses.
 
 **Kong's limits** are per client address (`rate-limiting`, `policy: local`),
 each an operator input defaulting to staging's value: the mail routes (signup,
@@ -4729,7 +4738,10 @@ FD-12 not given, so the door stays shut). By the spec's checklist:
     (all of staging's, before the change too), while GoTrue's own request
     log names the client's own address, for a spoofed `X-Forwarded-For` as
     well. The header reaches GoTrue; this GoTrue does not write it into that
-    column. A dev item before the go (deferred-work); Kong was not changed.
+    column. Kong was not changed. **A8 was then redefined** (operator
+    decision 2026-12-02, pending the founder's confirmation): the client's
+    address is in GoTrue's request log, not the audit table (§9.9, *The
+    client's address*), and by that definition it PASSES on both stacks.
 12. *Backups* (B2 deferred by the founder until a first user):
     `/etc/shift-ops/production.env` with `OFFSITE=off`,
     `shift-ops install production` (the nightly backup and the jobs check),
@@ -4814,8 +4826,8 @@ uptime checks of §9.13 pointed at production's names.
 founder's dated terms and privacy texts and provider line, and no
 `LANDING_SIGNUP_URL` while the door is shut.
 
-**What production still waits on** (after 2026-12-02): A8's dev fix (step 11
-above); the required reviewers on the `production` Environment and the rest of
+**What production still waits on** (after 2026-12-02): the founder's
+confirmation of A8's redefinition (step 11 above); the required reviewers on the `production` Environment and the rest of
 §8.2 before `DEPLOY_ENABLED` (the Tailscale OAuth client, a deploy-only token,
 GHCR's read credential, `tailscale serve`), which also retires the loopback
 registry for production; the
