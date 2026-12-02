@@ -222,8 +222,17 @@ export const SIGNUP_DOOR_STATES = ['shut', 'open'];
  */
 export function signupDoorProblems(env) {
   const value = env['SIGNUP_DOOR'] ?? '';
-  if (value === '' || SIGNUP_DOOR_STATES.includes(value)) return [];
-  return [{ name: 'SIGNUP_DOOR', reason: 'is neither shut nor open (unset means shut)' }];
+  if (value !== '' && !SIGNUP_DOOR_STATES.includes(value)) {
+    return [{ name: 'SIGNUP_DOOR', reason: 'is neither shut nor open (unset means shut)' }];
+  }
+  // A door declared open ships the signup screens too, so the legal base
+  // check above applies to it (/registracija links the terms and privacy
+  // notice). The reverse, screens on a door still declared shut, is §9.15's
+  // step 1 and passes.
+  if (value === 'open' && env['VITE_SIGNUP_ENABLED'] !== 'true') {
+    return [{ name: 'SIGNUP_DOOR', reason: 'is open while VITE_SIGNUP_ENABLED is not true' }];
+  }
+  return [];
 }
 
 /**

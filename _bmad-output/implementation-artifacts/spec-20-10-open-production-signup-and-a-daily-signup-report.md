@@ -2,14 +2,14 @@
 title: 'Story 20.10: Production may open self-service signup, and a daily signup report is mailed'
 type: 'feature'
 created: '2026-12-02'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'c39688613fde4b38cfc4b69e0895d1eb4eb1e4f9'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-20-context.md'
 ---
 
-Status: in-progress. Built on `story/20-10-open-production-signup` (2026-12-02), CI pending, no PR yet. The founder gave FD-12 (the go) on 2026-12-02 and waived H 4 until the first real signups; spec auto-approved on an unattended run from that instruction. Baseline `main` at `c3968861`. Touches no hot file. No migration.
+Status: in-review (built, CI pending). Built on `story/20-10-open-production-signup` (2026-12-02), CI pending, no PR yet. The founder gave FD-12 (the go) on 2026-12-02 and waived H 4 until the first real signups; spec auto-approved on an unattended run from that instruction. Baseline `main` at `c3968861`. Touches no hot file. No migration.
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
 
@@ -75,6 +75,8 @@ None. Story 20.10 is not in `epics.md`: it is H 6 step 1 of `SECURITY-REVIEW-EPI
 - Given `SIGNUP_REPORT=resend` and a 0600 root key file, when the timer fires at 08:00 Europe/Zagreb, then one plain-text Croatian mail with counts only reaches `REPORT_TO`, a zero day included.
 
 ## Spec Change Log
+
+- Review 1 (security pass, one reviewer focused on the door, 2026-12-02): no high or medium finding. Fixed: `SIGNUP_DOOR=open` is refused unless `VITE_SIGNUP_ENABLED` is exactly `true`, so an open door always carries the legal base (L1); Resend's error body is logged printable characters only (L3); a symlinked key file is refused (L4); the ceilings are validated like the counts (N6); "Osnovani osobni računi" counts `founded_by` and `personal` (N7). Left: nothing checks the door between deploys (L2: the report reads only the database switch, not GoTrue or the declared state; recorded in `deferred-work.md`); the breaker warning is a GitHub `::warning` only (N5); one pin reads the source by regex (N8). KEEP: the declared-state check, the fail-closed production build, curl's key on stdin.
 
 ## Design Notes
 

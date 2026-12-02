@@ -509,17 +509,28 @@ describe('require-config: a deploy names what it is missing', () => {
   });
 
   it('accepts SIGNUP_DOOR unset, shut or open only, before anything deploys (story 20.10)', () => {
-    for (const value of [undefined, '', 'shut', 'open']) expect(signupDoorProblems({ SIGNUP_DOOR: value })).toEqual([]);
+    for (const value of [undefined, '', 'shut']) expect(signupDoorProblems({ SIGNUP_DOOR: value })).toEqual([]);
+    expect(signupDoorProblems({ SIGNUP_DOOR: 'open', VITE_SIGNUP_ENABLED: 'true' })).toEqual([]);
     for (const value of ['Open', 'true', 'closed', ' open']) {
       expect(signupDoorProblems({ SIGNUP_DOOR: value })).toEqual([
         { name: 'SIGNUP_DOOR', reason: 'is neither shut nor open (unset means shut)' },
       ]);
     }
+    // Declared open needs the screens (and so the legal base); screens on a shut door is §9.15's step 1.
+    expect(signupDoorProblems({ SIGNUP_DOOR: 'open' })).toEqual([
+      { name: 'SIGNUP_DOOR', reason: 'is open while VITE_SIGNUP_ENABLED is not true' },
+    ]);
+    expect(signupDoorProblems({ SIGNUP_DOOR: 'open', VITE_SIGNUP_ENABLED: 'false' })).toHaveLength(1);
+    expect(signupDoorProblems({ SIGNUP_DOOR: 'shut', VITE_SIGNUP_ENABLED: 'true' })).toEqual([]);
     const args = ['--environment', 'production', 'var:SUPABASE_PROJECT_REF'];
     const refused = run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_CONTACT_EMAIL: CONTACT, SIGNUP_DOOR: 'opened' });
     expect(refused.status).toBe(1);
     expect(refused.stdout).toContain('::error title=Refused variable::SIGNUP_DOOR is neither shut nor open');
-    expect(run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_CONTACT_EMAIL: CONTACT, SIGNUP_DOOR: 'open' }).status).toBe(0);
+    const openNoLegal = run('require-config.mjs', args, { SUPABASE_PROJECT_REF: 'x', VITE_CONTACT_EMAIL: CONTACT, SIGNUP_DOOR: 'open', VITE_SIGNUP_ENABLED: 'true' });
+    expect(openNoLegal.status).toBe(1);
+    expect(openNoLegal.stdout).toContain('VITE_LEGAL_BASE_URL is not set');
+    const env = { SUPABASE_PROJECT_REF: 'x', VITE_CONTACT_EMAIL: CONTACT, SIGNUP_DOOR: 'open', VITE_SIGNUP_ENABLED: 'true', VITE_LEGAL_BASE_URL: LEGAL_BASE };
+    expect(run('require-config.mjs', args, env).status).toBe(0);
   });
 
   it('refuses an open signup door without a valid VITE_LEGAL_BASE_URL, in every environment (story 22.5, O2)', () => {

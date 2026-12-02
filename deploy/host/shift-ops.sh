@@ -761,7 +761,7 @@ select concat_ws('|',
     where u.created_at > now() - interval '24 hours' and private.address_kind(u.email) = 'email'
       and u.email_confirmed_at is not null),
   (select count(*) from public.organizations as o
-    where o.founded_by is not null and o.created_at > now() - interval '24 hours'),
+    where o.founded_by is not null and o.personal and o.created_at > now() - interval '24 hours'),
   (select count(*) from public.organizations as o where o.personal),
   coalesce((select s.accounts_per_day::text from private.signup_settings as s where s.id), 'none'),
   coalesce((select s.organizations_per_day::text from private.signup_settings as s where s.id), 'none'));
@@ -806,6 +806,9 @@ do_signup_report() {
   for value in "$accounts" "$confirmed" "$founded" "$personal"; do
     [[ $value =~ ^[0-9]{1,9}$ ]] || die "the database answered something that is not a count"
   done
+  for value in "$accounts_ceiling" "$founded_ceiling"; do
+    [[ $value =~ ^([0-9]{1,9}|none)$ ]] || die "the database answered something that is not a ceiling"
+  done
   case $door in true) door=otvorena ;; false) door=zatvorena ;; *) door="nepoznata (nema retka)" ;; esac
 
   day=$(TZ=Europe/Zagreb date +%d.%m.%Y.)
@@ -843,6 +846,7 @@ Dnevne granice: $accounts_ceiling računa, $founded_ceiling osobnih računa"
 # environment or in the journal.
 send_report() {
   local subject=$1 text=$2 key recipients="" item body answer status
+  [[ ! -L $REPORT_KEY_FILE ]] || die "$REPORT_KEY_FILE is a symbolic link (write the key file itself)"
   [[ -f $REPORT_KEY_FILE ]] || die "no Resend key at $REPORT_KEY_FILE (DEPLOY.md §9.17)"
   if [[ $(id -u) -eq 0 ]]; then
     [[ $(stat -c '%u' "$REPORT_KEY_FILE") == 0 ]] || die "$REPORT_KEY_FILE is not root's"
@@ -864,7 +868,7 @@ send_report() {
       -H 'Content-Type: application/json' --data-binary @"$body" -o "$answer" -w '%{http_code}' \
       "$RESEND_API") || die "Resend could not be reached; no report sent"
   [[ $status == 200 ]] ||
-    die "Resend refused the report ($status): $(head -c 300 -- "$answer" | tr -d '\n')"
+    die "Resend refused the report ($status): $(head -c 300 -- "$answer" | tr -cd '[:print:]')"
 }
 
 # -------------------------------------------------------------------- alert

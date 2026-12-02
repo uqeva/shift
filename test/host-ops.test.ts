@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -618,7 +618,7 @@ describe('signup-report: the daily counts, mailed through Resend (story 20.10)',
   it('carries counts only: the query selects no address, and nothing but digits reaches the mail from the database', () => {
     const query = functionBody('report_counts');
     expect(query).toContain("private.address_kind(u.email) = 'email'");
-    expect(query).toContain('o.founded_by is not null');
+    expect(query).toContain('o.founded_by is not null and o.personal');
     expect(query).toContain('where o.personal');
     // Every column is a count or a setting: no email, name or id is selected.
     expect(query).not.toMatch(/select\s+(u\.email|o\.name|o\.slug|u\.id)/);
@@ -659,6 +659,16 @@ describe('signup-report: the daily counts, mailed through Resend (story 20.10)',
     expect(open.sent('args')).toBe('');
     const notKey = reporting({ STUB_REPORT: 'true|1|1|0|1|100|20' }, { key: 'sk_live_x' });
     expect(notKey.result.stderr).toContain('does not hold a Resend key');
+    const ceiling = reporting({ STUB_REPORT: 'true|1|1|0|1|100\u001b[31m|20' });
+    expect(ceiling.result.stderr).toContain('not a ceiling');
+    worlds += 1;
+    const target = join(scratch, `report-key-target-${worlds}`);
+    writeFileSync(target, `${KEY}\n`, { mode: 0o600 });
+    const link = join(scratch, `report-key-link-${worlds}`);
+    symlinkSync(target, link);
+    const linked = reporting({ STUB_REPORT: 'true|1|1|0|1|100|20' }, { extra: [...CONFIGURED, `REPORT_KEY_FILE=${link}`] });
+    expect(linked.result.stderr).toContain('is a symbolic link');
+    expect(linked.sent('args')).toBe('');
     const missing = reporting({ STUB_REPORT: 'true|1|1|0|1|100|20' }, { extra: [...CONFIGURED, `REPORT_KEY_FILE=${join(scratch, 'no-such-key')}`] });
     expect(missing.result.stderr).toContain('no Resend key at');
   });
