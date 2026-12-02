@@ -1269,71 +1269,120 @@ function json.encode(v)
 end
 
 local EXIT = {}
+-- The request being run, read by the PDK below. One environment serves every
+-- run, so a chunk that RETURNS a function (Kong 2.8 then keeps that function
+-- and runs it for each request, story 20.9) keeps its upvalues from one run to
+-- the next, as one Kong worker does.
+local current = {}
+-- Timers a run held back (request.hold_timers), run when a later run asks
+-- (request.release_held): relays GoTrue has not answered yet.
+local held = {}
+local compiled = {}
+local cjson = {
+  decode = function(s) local ok, value = pcall(json.decode, s); if ok then return value end return nil end,
+  encode = json.encode,
+  null = json.null,
+}
+local http = {
+  new = function()
+    return {
+      set_timeout = function() end,
+      request_uri = function(_, url, options)
+        local record = current.record
+        record.relays[#record.relays + 1] = { url = url, method = options.method, body = options.body, headers = options.headers }
+        return { status = current.request.relay_status or 202 }
+      end,
+    }
+  end,
+}
+local env = setmetatable({
+  kong = {
+    request = {
+      get_path = function() return current.request.path end,
+      get_method = function() return current.request.method end,
+      get_raw_body = function() return current.body end,
+    },
+    response = {
+      exit = function(status, answer, headers)
+        current.record.exit = { status = status, body = answer, headers = headers }
+        error(EXIT, 0)
+      end,
+    },
+    client = { get_forwarded_ip = function() return "203.0.113.7" end },
+    service = {
+      request = {
+        set_raw_body = function(raw) current.record.forwarded = raw end,
+        set_header = function(name, value)
+          current.record.set_headers = current.record.set_headers or {}
+          current.record.set_headers[name] = value
+        end,
+      },
+    },
+  },
+  ngx = {
+    ERR = "ERR",
+    CRIT = "CRIT",
+    -- Writes to ngx.var are recorded (story 20.9, A8: what Kong forwards).
+    var = setmetatable({}, { __newindex = function(_, name, value)
+      current.record.vars = current.record.vars or {}
+      current.record.vars[name] = value
+    end }),
+    log = function(level, ...)
+      local parts = {}
+      for _, part in ipairs({ ... }) do parts[#parts + 1] = tostring(part) end
+      local record = current.record
+      record.logs[#record.logs + 1] = table.concat(parts)
+      record.levels[#record.levels + 1] = level
+    end,
+    timer = { at = function(_, callback) current.timers[#current.timers + 1] = callback; current.record.timers = current.record.timers + 1; return true end },
+    unescape_uri = function(s) return (s:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)) end,
+  },
+  require = function(name)
+    if name == "cjson.safe" then return cjson end
+    if name == "resty.http" then return http end
+    error("the sandbox may not require " .. name)
+  end,
+}, { __index = _G })
+
+-- Kong 2.8's pre- and post-function: a chunk runs on its first request; when
+-- it returns a function, that function runs too and replaces the chunk from
+-- then on.
+local function step(code)
+  local runner = compiled[code]
+  if runner ~= nil then return pcall(runner) end
+  local chunk, problem = load(code, "chunk", "t", env)
+  if not chunk then return false, problem end
+  local ok, result = pcall(chunk)
+  if ok and type(result) == "function" then
+    compiled[code] = result
+    return pcall(result)
+  end
+  if ok then compiled[code] = chunk end
+  return ok, result
+end
+
 function run(chunks_json, request_json)
   local chunks = json.decode(chunks_json)
   local request = json.decode(request_json)
   local body = request.body
   if body == json.null then body = nil end
-  local record = { relays = {}, logs = {}, timers = 0 }
-  local timers = {}
-  local cjson = {
-    decode = function(s) local ok, value = pcall(json.decode, s); if ok then return value end return nil end,
-    encode = json.encode,
-    null = json.null,
-  }
-  local http = {
-    new = function()
-      return {
-        set_timeout = function() end,
-        request_uri = function(_, url, options)
-          record.relays[#record.relays + 1] = { url = url, method = options.method, body = options.body, headers = options.headers }
-          return { status = request.relay_status or 202 }
-        end,
-      }
-    end,
-  }
-  local env = setmetatable({
-    kong = {
-      request = {
-        get_path = function() return request.path end,
-        get_method = function() return request.method end,
-        get_raw_body = function() return body end,
-      },
-      response = {
-        exit = function(status, answer, headers)
-          record.exit = { status = status, body = answer, headers = headers }
-          error(EXIT, 0)
-        end,
-      },
-      client = { get_forwarded_ip = function() return "203.0.113.7" end },
-      service = { request = { set_raw_body = function(raw) record.forwarded = raw end } },
-    },
-    ngx = {
-      ERR = "ERR",
-      log = function(_, ...)
-        local parts = {}
-        for _, part in ipairs({ ... }) do parts[#parts + 1] = tostring(part) end
-        record.logs[#record.logs + 1] = table.concat(parts)
-      end,
-      timer = { at = function(_, callback) timers[#timers + 1] = callback; record.timers = record.timers + 1; return true end },
-      unescape_uri = function(s) return (s:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)) end,
-    },
-    require = function(name)
-      if name == "cjson.safe" then return cjson end
-      if name == "resty.http" then return http end
-      error("the sandbox may not require " .. name)
-    end,
-  }, { __index = _G })
+  local record = { relays = {}, logs = {}, levels = {}, timers = 0 }
+  current.request, current.body, current.record, current.timers = request, body, record, {}
+  if request.release_held then
+    local waiting = held
+    held = {}
+    for _, callback in ipairs(waiting) do callback(false) end
+  end
   for _, code in ipairs(chunks) do
-    local chunk, problem = load(code, "chunk", "t", env)
-    if not chunk then record.error = problem; break end
-    local ok, failure = pcall(chunk)
+    local ok, failure = step(code)
     if not ok then
       if failure ~= EXIT then record.error = tostring(failure) end
       break
     end
   end
-  for _, callback in ipairs(timers) do callback(false) end
+  for _, callback in ipairs(current.timers) do
+    if request.hold_timers then held[#held + 1] = callback else callback(false) end
+  end
   return json.encode(record)
 end
 `;
@@ -1349,8 +1398,14 @@ interface KongRun {
   exit?: { status: number; body: string; headers?: Record<string, string> };
   relays: KongRelay[];
   logs: string[];
+  /** Each log line's level, in order (`CRIT`, `ERR`). */
+  levels: string[];
   timers: number;
   forwarded?: string;
+  /** Headers a chunk set on the request Kong forwards (story 20.9, A8). */
+  set_headers?: Record<string, string>;
+  /** nginx variables a chunk wrote (story 20.9, A8). */
+  vars?: Record<string, string>;
   error?: string;
 }
 
@@ -1361,6 +1416,10 @@ interface KongRequest {
   body: string | null;
   /** What the stand-in GoTrue answers a relay with (default 202). */
   relay_status?: number;
+  /** Keep this run's timers (relays GoTrue has not answered) for a later run. */
+  hold_timers?: boolean;
+  /** Run every held timer first, as GoTrue answering them. */
+  release_held?: boolean;
 }
 
 let standIn: unknown = null;
@@ -1381,11 +1440,12 @@ function runKongLua(definition: KongService, request: KongRequest): KongRun {
   fengari.lua.lua_pop(state, 1);
   expect(status, answer).toBe(fengari.lua.LUA_OK);
   // The writer cannot tell an empty list from an empty object.
-  const parsed = JSON.parse(answer) as Omit<KongRun, 'relays' | 'logs'> & { relays: unknown; logs: unknown };
+  const parsed = JSON.parse(answer) as Omit<KongRun, 'relays' | 'logs' | 'levels'> & { relays: unknown; logs: unknown; levels: unknown };
   const relays = Array.isArray(parsed.relays) ? (parsed.relays as KongRelay[]) : [];
   const logs = Array.isArray(parsed.logs) ? (parsed.logs as string[]) : [];
+  const levels = Array.isArray(parsed.levels) ? (parsed.levels as string[]) : [];
   expect(parsed.error, `${definition.name} failed in Lua: ${parsed.error ?? ''}`).toBeUndefined();
-  return { ...parsed, relays, logs };
+  return { ...parsed, relays, logs, levels };
 }
 
 /** Lua with its comments and string literals removed: what a syntax check may read. */
@@ -2068,7 +2128,12 @@ describe('the self-hosted stack (story 19.1): Kong is the anti-enumeration bound
       expect(run.timers, path).toBe(1);
       expect(run.relays.map(({ url, method }) => [url, method]), path).toEqual([[`http://supabase-auth:9999/${path.slice(9)}`, 'POST']]);
       expect(JSON.parse(run.relays[0]?.body ?? 'null'), path).toEqual(relayed);
-      expect(run.relays[0]?.headers, path).toEqual({ 'Content-Type': 'application/json', 'X-Real-IP': '203.0.113.7' });
+      // A8 (story 20.9): the client for GoTrue's audit log as well as its limits.
+      expect(run.relays[0]?.headers, path).toEqual({
+        'Content-Type': 'application/json',
+        'X-Real-IP': '203.0.113.7',
+        'X-Forwarded-For': '203.0.113.7',
+      });
       expect(run.logs, path).toEqual([]);
     }
 
@@ -2100,10 +2165,98 @@ describe('the self-hosted stack (story 19.1): Kong is the anti-enumeration bound
       expect(run.relays, String(body)).toEqual([]);
     }
     // D8 and the unread body: a fixed code, never the address.
-    expect(post('/auth/v1/recover', null).logs).toEqual(['AUTH_MAIL_RELAY recover UNREAD']);
+    // B9 (story 20.9): at `crit`, the level Kong writes (KONG_LOG_LEVEL).
+    const unread = post('/auth/v1/recover', null);
+    expect(unread.logs).toEqual(['AUTH_MAIL_RELAY recover UNREAD']);
+    expect(unread.levels).toEqual(['CRIT']);
     const failed = post('/auth/v1/signup', JSON.stringify({ email: 'nova@example.com', password: FAKE_PASSWORD }), 500);
     expect(failed.logs).toEqual(['AUTH_MAIL_RELAY signup 500']);
+    expect(failed.levels).toEqual(['CRIT']);
     for (const line of failed.logs) expect(line).not.toContain('@');
+  });
+
+  it('relays at most eight at once, logging the one past the bound at crit and answering it alike (story 20.9, A10)', () => {
+    const mail = kongService(renderedKong(), 'auth-v1-mail');
+    expect(accessLua(mail)).toContain('local RELAY_BOUND = 8');
+    const body = JSON.stringify({ email: 'nova@example.com' });
+    const held = (release = false): KongRun =>
+      runKongLua(mail, { path: '/auth/v1/recover', method: 'POST', body, hold_timers: true, release_held: release });
+    // Eight relays GoTrue has not answered yet: each scheduled, none logged.
+    for (let index = 0; index < 8; index += 1) {
+      const run = held();
+      expect(run.exit?.status, `relay ${index + 1}`).toBe(200);
+      expect(run.timers, `relay ${index + 1}`).toBe(1);
+      expect(run.logs, `relay ${index + 1}`).toEqual([]);
+    }
+    // The ninth: the same answer, no relay, a fixed code at crit.
+    const busy = held();
+    expect(busy.exit).toEqual({ status: 200, body: '{}', headers: { 'Content-Type': 'application/json' } });
+    expect(busy.timers).toBe(0);
+    expect(busy.logs).toEqual(['AUTH_MAIL_RELAY recover BUSY']);
+    expect(busy.levels).toEqual(['CRIT']);
+    // GoTrue answers the eight: their slots are free again, so the next is relayed.
+    const after = runKongLua(mail, { path: '/auth/v1/recover', method: 'POST', body, release_held: true });
+    expect(after.relays).toHaveLength(9);
+    expect(after.logs).toEqual([]);
+    // A relay that fails frees its slot too: nine failures in a row are each
+    // relayed and logged, never BUSY.
+    for (let index = 0; index < 9; index += 1) {
+      const run = runKongLua(mail, { path: '/auth/v1/recover', method: 'POST', body, relay_status: 504 });
+      expect(run.relays, `failure ${index + 1}`).toHaveLength(1);
+      expect(run.logs, `failure ${index + 1}`).toEqual(['AUTH_MAIL_RELAY recover 504']);
+    }
+  });
+
+  it('logs every line of its own Lua at crit, the level Kong writes (story 20.9, B9)', () => {
+    expect(environment('supabase-kong').get('KONG_LOG_LEVEL')).toBe('crit');
+    const config = renderedKong();
+    const calls = config.services.flatMap((definition) =>
+      accessChunks(definition).flatMap((code) => [...code.matchAll(/ngx\.log\(\s*([^,)]*)/g)].map((match) => ({ name: definition.name, level: match[1] }))),
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    for (const { name, level } of calls) expect(level, name).toBe('ngx.CRIT');
+  });
+
+  it('sends GoTrue the client Kong resolved as X-Forwarded-For on every auth route, for its audit log (story 20.9, A8)', () => {
+    const config = renderedKong();
+    const auth = config.services.filter((definition) => definition.url.startsWith('http://supabase-auth:9999/'));
+    expect(auth.map(({ name }) => name).sort()).toEqual([
+      'auth-v1-admin',
+      'auth-v1-health',
+      'auth-v1-logout',
+      'auth-v1-mail',
+      'auth-v1-open-jwks',
+      'auth-v1-token',
+      'auth-v1-user',
+      'auth-v1-verify',
+    ]);
+    const paths: Record<string, [string, string]> = {
+      'auth-v1-admin': ['/auth/v1/admin/users', 'GET'],
+      'auth-v1-health': ['/auth/v1/health', 'GET'],
+      'auth-v1-logout': ['/auth/v1/logout', 'POST'],
+      'auth-v1-mail': ['/auth/v1/signup', 'OPTIONS'],
+      'auth-v1-open-jwks': ['/auth/v1/.well-known/jwks.json', 'GET'],
+      'auth-v1-token': ['/auth/v1/token', 'POST'],
+      'auth-v1-user': ['/auth/v1/user', 'GET'],
+      'auth-v1-verify': ['/auth/v1/verify', 'POST'],
+    };
+    for (const definition of auth) {
+      const [path, method] = paths[definition.name] ?? ['', ''];
+      const body = definition.name === 'auth-v1-verify' ? JSON.stringify({ token_hash: 'ab12', type: 'signup' }) : '';
+      const run = runKongLua(definition, { path, method, body });
+      expect(run.set_headers, definition.name).toEqual({ 'X-Forwarded-For': '203.0.113.7' });
+      // And the value Kong forwards, whichever runloop phase computes it.
+      expect(run.vars, definition.name).toEqual({ upstream_x_forwarded_for: '203.0.113.7' });
+      // A spelling the guard refuses stops before the header: Kong's own 404.
+      const refused = runKongLua(definition, { path: `${path.replace('/auth/v1/', '/auth/v1//')}`, method, body });
+      expect(refused.exit?.status, definition.name).toBe(404);
+      expect(refused.set_headers, definition.name).toBeUndefined();
+      expect(refused.vars, definition.name).toBeUndefined();
+    }
+    // Nothing else is told who the client is this way: PostgREST and Storage have no such chunk.
+    for (const definition of config.services.filter((candidate) => !auth.includes(candidate))) {
+      for (const code of accessChunks(definition)) expect(code, definition.name).not.toContain('X-Forwarded-For');
+    }
   });
 
   it('passes verify only as a rebuilt {token_hash, type}, and refuses every other body with 400 {}', () => {

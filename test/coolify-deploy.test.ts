@@ -446,7 +446,9 @@ writeFileSync(
     '',
   ].join('\n'),
 );
-// psql: the request time, then whether Postgres has restarted since ($RESTARTED).
+// psql: the request time, then whether Postgres has restarted since ($RESTARTED);
+// and for door-check.sh the database switch ($DOOR_OPEN, or $DOOR_READ_FAILS),
+// pg_net's request id ($HTTP_GET_ID) and GoTrue's answer ($GOTRUE_ANSWER).
 writeFileSync(
   join(bin, 'psql'),
   [
@@ -454,6 +456,10 @@ writeFileSync(
     'echo "psql $*" >> "$DOCKER_LOG"',
     'case "$*" in',
     '  *pg_postmaster_start_time*) echo "${RESTARTED:-f}" ;;',
+    // Story 20.9's door check: the switch, pg_net's request id, then GoTrue's answer.
+    '  *signup_settings*) [ -z "${DOOR_READ_FAILS:-}" ] || exit 2; echo "${DOOR_OPEN:-false}" ;;',
+    '  *net.http_get*) echo "${HTTP_GET_ID:-42}" ;;',
+    '  *net._http_response*) echo "${GOTRUE_ANSWER:-200 true}" ;;',
     "  *'select now()'*) echo '2026-11-21 12:00:00+00' ;;",
     '  *) echo 1 ;;',
     'esac',
@@ -919,6 +925,68 @@ interface Job {
   readonly outputs?: Record<string, string>;
 }
 
+describe('door-check.sh: production’s signup door is still shut after a deploy (story 20.9, FD-10)', () => {
+  let cases = 0;
+  const doorCheck = (env: Record<string, string>) => {
+    cases += 1;
+    const fake = stand(`door-${cases}`);
+    const result = run('bash', [join(repoRoot, 'scripts', 'ci', 'door-check.sh')], {
+      ...fake.env,
+      DB_URL: 'postgresql://postgres@host-name.example.ts.net:1/postgres',
+      DOOR_TRIES: '2',
+      DOOR_POLLS: '2',
+      DOOR_INTERVAL: '0',
+      ...env,
+    });
+    return { ...result, log: fake.log() };
+  };
+
+  it('passes when the database switch is false and GoTrue answers disable_signup true', () => {
+    const result = doorCheck({});
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('private.signup_settings.open is false');
+    expect(result.stdout).toContain('GoTrue answers disable_signup: true');
+    // GoTrue is asked inside the stack, never through Kong's public origin.
+    expect(result.log).toContain("net.http_get(url := 'http://supabase-auth:9999/settings'");
+    expect(result.log).toContain('from net._http_response where id = 42');
+    expect(result.log).not.toMatch(/PGPASSWORD|password=/);
+  });
+
+  it('fails on an open, missing, doubled or unreadable database switch, before asking GoTrue', () => {
+    for (const env of [{ DOOR_OPEN: 'true' }, { DOOR_OPEN: 'none' }, { DOOR_OPEN: 'false,false' }, { DOOR_READ_FAILS: '1' }]) {
+      const result = doorCheck(env);
+      expect(result.status, JSON.stringify(env)).toBe(1);
+      expect(result.stderr, JSON.stringify(env)).toContain('::error title=Signup door::');
+      expect(result.log, JSON.stringify(env)).not.toContain('net.http_get');
+    }
+  });
+
+  it('fails when GoTrue answers disable_signup false, or no readable answer comes', () => {
+    const open = doorCheck({ GOTRUE_ANSWER: '200 false' });
+    expect(open.status).toBe(1);
+    expect(open.stderr).toContain('disable_signup: false');
+    // A definite answer is not asked again.
+    expect(open.log.match(/net\.http_get/g)).toHaveLength(1);
+    for (const env of [{ GOTRUE_ANSWER: '200 unreadable' }, { GOTRUE_ANSWER: '200 absent' }, { GOTRUE_ANSWER: 'failed' }, { GOTRUE_ANSWER: '502 absent' }, { HTTP_GET_ID: 'ERROR' }]) {
+      const result = doorCheck(env);
+      expect(result.status, JSON.stringify(env)).toBe(1);
+      expect(result.stderr, JSON.stringify(env)).toContain("could not read GoTrue's /settings");
+    }
+  });
+
+  it('runs in the production deploy only, after the web deploy, over the tailnet with the job’s database password', () => {
+    const action = parse(read('.github', 'actions', 'deploy', 'action.yml')) as { runs: { steps: Step[] } };
+    const step = action.runs.steps.find((candidate) => candidate.name === "Production's signup door is shut");
+    // Also after an earlier step failed, never after a cancel.
+    expect(step?.if).toBe("${{ !cancelled() && inputs.environment == 'production' }}");
+    expect(step?.run).toBe(
+      'DB_URL="postgresql://postgres@$DB_HOST:$DB_PORT/postgres?sslmode=disable" bash scripts/ci/door-check.sh',
+    );
+    expect(step?.env).toMatchObject({ PGPASSWORD: '${{ inputs.db-password }}', PGCONNECT_TIMEOUT: '10' });
+    expect(read('.github', 'workflows', 'pipeline.yml')).toContain('scripts/ci/door-check.sh');
+  });
+});
+
 describe('the pipeline deploys through Coolify (story 20.6)', () => {
   const pipelineText = read('.github', 'workflows', 'pipeline.yml');
   const pipeline = parse(pipelineText) as { on: Record<string, unknown>; permissions: unknown; jobs: Record<string, Job> };
@@ -1149,6 +1217,8 @@ describe('the pipeline deploys through Coolify (story 20.6)', () => {
       'supabase migration list (local and remote must agree)',
       'Deploy shift-functions',
       'Deploy shift-web',
+      // Story 20.9: production's door is still shut, after everything.
+      "Production's signup door is shut",
       'Log out of GHCR',
       'Summary',
     ];

@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 09-02-2026 14:26
-last_updated: 12-01-2026 20:00
+last_updated: 12-02-2026 09:00
 project: shift
 project_key: NOKEY
 tracking_system: file-system
@@ -731,7 +731,7 @@ development_status:
   20-6-the-pipeline-deploys-through-coolify: review  # built (inert until configured), reviewed twice (2nd: CI/CD security), CI pending; enabling waits: Coolify API token (it must carry `deploy`, 20.5), Tailscale OAuth client, GHCR read token on the host, 20.5
   20-7-backups-leave-the-host-and-a-restore-is-rehearsed: review  # built, CI pending; installed on the staging host, backup + drill PASS 2026-11-23; interim (local sets + tailnet pull + drill); off-host waits: H-11 + target credential
   20-8-someone-hears-when-shift-is-down: review  # built, CI pending; the founder set its three staging secrets and UPTIME_ENABLED (2026-11-24), so it runs once merged; interim (GitHub Actions every 30 min + host jobs-check); UptimeRobot and Coolify notifications wait: H-13, an alert channel
-  20-9-production-stands-up-on-coolify: backlog  # waits: epic 22 (founder 2026-12-01: production right after it; epic 21 no longer gates), 20.1-20.8, production DNS, Resend prod domain/key, all H decisions, restore drill passed, founder go
+  20-9-production-stands-up-on-coolify: in-progress  # dev prep built on story/20-9-dev-prep (2026-12-02), CI pending, no PR yet: FD-10 dev items (A8 audit address, B9 relay log at crit, the post-deploy door assertion, the relay bound of 8), production config with placeholders (production.env.example, DEPLOY §9.16), spec with the ordered operator checklist; no migration. Waits on the founder: production DNS (app., api., apex; A only), the production Resend domain and two keys (notify, GoTrue), the B2 bucket and key (H-11), the alert channel (ntfy, H-13), a passed restore drill, the go for production; opening signup stays FD-12 (H 6)
   epic-20-retrospective: optional
 
   # Pilot readiness (Epic 21), added 2026-11-25 by
@@ -790,7 +790,7 @@ development_status:
   22-3-upiši-svoj-turnus-the-person-sets-up-their-own-shifts: done  # PR #400, squash c27102e6, CI green (run 46699720273); runs 46690790236 (founding landed on Danas) and 46695996693 (card heading level) failed, fixed by 91bbdea5 and 286e586e; no migration; AD-24 amended
   22-4-in-a-personal-account-leave-always-wins: done  # PR #401, squash 5d5bb391, CI green (run 46709736758, the first and only run); engine rule R17 in the domain, no migration (AD-19 assembly narrowed); AD-29 amended; the /moj-turnus deferral resolved
   22-5-the-public-page-offers-besplatno-za-sebe-and-the-terms-and-p: done  # PR #402, squash 4095e32b, CI green (run 46720634722, the first and only run); landing doors + legal pages from uncommitted Markdown inputs, VITE_LEGAL_BASE_URL refusal; AD-28 amended; publishing waits: founder's legal texts (P-8)
-  22-6-production-signup-is-ready-to-open: review  # built, CI pending; no PR yet. D-S5 review run (42 pass, 5 deferred, 4 founder, D6 pass once CI green), D6 personal fixture, erasure script, DEPLOY §7.8/§9.15; no migration
+  22-6-production-signup-is-ready-to-open: done  # PR #403, squash eec89903, CI green (run 46736135812; run 46732645627 failed the personal-isolation sweep on its own arguments, 23514 vs 23503, fixed by 3e316b81); D-S5 review run, D6 personal fixture, erasure script, DEPLOY §7.8/§9.15; no migration; founder decided FD-1..FD-11 at the recommended defaults 2026-12-02 (FD-12, the go, not given)
   epic-22-retrospective: optional
 action_items:
   - id: "epic-4-retro-item-1-fix-c1-a-sati-name-for-a-member-no-longe"
