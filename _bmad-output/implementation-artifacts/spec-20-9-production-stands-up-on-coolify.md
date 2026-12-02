@@ -11,6 +11,8 @@ context:
 
 Status: in-progress. The developer's preparation is built on `story/20-9-dev-prep` (2026-12-02; CI pending, no PR yet): FD-10's dev items and production's configuration with placeholders. Everything else is the operator's checklist below, and most of it waits on the founder's inputs. Spec auto-approved on an unattended run. Baseline `main` at `a2df201d` (epic 22 merged). Touches no hot file. No migration (0088 stays free).
 
+**Operator run, 2026-12-02** (the founder's go, signup shut): checklist steps 1-7, 9 (the door check by hand; `DEPLOY_ENABLED` not yet), 10, 11, 12 and 13 as the interim (local backups, the local drill; B2 and ntfy deferred by the founder), 15 done; step 8 skipped (no pilot organization). Step 11's A8 FAILS on both stacks (a dev item), and two smoke cases fail on both stacks. The log is DEPLOY.md §9.16 *Stood up 2026-12-02*; the open items are in `deferred-work.md` (the 20.9 entries of that day).
+
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
 
 ## Intent
