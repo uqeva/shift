@@ -2,14 +2,14 @@
 title: 'Story 21.28: Smjenko is found by search engines (Smjenko se nalazi na tražilicama)'
 type: 'feature'
 created: '2026-11-26'
-status: 'in-review'
+status: 'done'
 baseline_commit: '6e2f82495b63c314d5c6901fe2467b997c5d291d'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/spec-21-21-smjenko-the-public-page.md'
 ---
 
-Status: built, CI pending (branch `feat/landing-seo`, no PR yet). Baseline: `origin/main` at `6e2f8249` (#390, 21.27's merge), rebased onto `origin/main` before the push. Touches no hot file. Founder request of 2026-11-26, run unattended.
+Status: done. PR #394, squash `de460522`, merged 2026-12-01 with `CI passed` green on run 46633168475 (head `360dcb53`). The first run, 46625840516 (head `b7d78091`), failed only `e2e/tests/calendar/calendar.spec.ts:436` (the picker's current-month case, which on 2026-12-01 crossed into 2027): not this story's code, fixed on `main` by #395 (`129b2329`), and the branch was rebased onto it; no fix was pushed for CI. Set done by the epic 22 retrospective (2026-12-02), which found the status still lagging. Baseline: `origin/main` at `6e2f8249` (#390, 21.27's merge), rebased onto `origin/main` before the push. Touches no hot file. Founder request of 2026-11-26, run unattended.
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
 
@@ -116,7 +116,7 @@ None.
 - `probe-landing-image.sh` on a local image of the plain (noindex) build, with the expected origin: 41 `ok`, exit 0 (robots, sitemap, OG image, the `_server` 404s, the `www.` 301s with every header, `wwwprobe` and `probe.www.example` served); with a wrong expected origin it fails at once. On the indexable signup build: exit 0, `robots.txt` names the sitemap. The Chromium check passed 6/6 against both builds (only the JSON-LD script element, no console error, so the unchanged CSP refused nothing).
 - `probe-web-image.sh` on a local `shift-web` image built from the new `_headers`: 40 `ok`, no FAIL (`X-Robots-Tag: noindex, nofollow` on every answer); the built `index.html` holds the robots meta.
 - The OG image (`apps/landing/src/og-image.png`, 1200x630, about 118 kB) was opened: the mark, *Smjenko* and the claim, nothing clipped; `render.ts` now fails if text passes the right margin, and re-rendering gave the same bytes.
-- ShellCheck is not installed locally: CI's `quality` job is its first run on the changed probes. Every container and image tag this story made was removed.
+- ShellCheck is not installed locally: CI's `quality` job was its first run on the changed probes, and it passed on both runs of PR #394 (46625840516, 46633168475), as did the landing image job (build, offline probe, Chromium). Every container and image tag this story made was removed.
 - Review layers (the coordinator asked for two, to save usage): Blind Hunter and Epic AC Auditor ran; their findings are in the change log. Edge Case Hunter stopped on a usage limit and Verification Gap was not run; the Unrun DB Test Auditor does not apply (no DB test, migration or Edge Function).
 
 ## Suggested Review Order

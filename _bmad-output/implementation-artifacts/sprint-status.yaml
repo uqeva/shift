@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 09-02-2026 14:26
-last_updated: 12-02-2026 09:00
+last_updated: 12-02-2026 09:12
 project: shift
 project_key: NOKEY
 tracking_system: file-system
@@ -771,7 +771,7 @@ development_status:
   21-25-the-calendar-reads-like-paper-kalendar-kao-papir: done  # PR #376, squash b130440, CI green (run 45727993162; run 45724396071 failed e2e, fixed); founder request 2026-11-25
   21-26-set-the-schedule-up-in-one-place: done  # PR #386, squash 8c23b40, CI green (run 45810973672; runs 45804339616 and 45807411097 failed e2e, the StrictMode replay fixed); founder request 2026-11-26
   21-27-emails-look-like-smjenko: done  # PR #390, squash 6e2f824, CI green (run 45859333772, first run); founder request 2026-11-26
-  21-28-smjenko-is-found-by-search-engines: review  # built, CI pending; feat/landing-seo, no PR yet; founder request 2026-11-26 (landing SEO, app noindex, www redirect); no migration; LANDING_INDEXABLE=1 for production awaits the founder confirming
+  21-28-smjenko-is-found-by-search-engines: done  # PR #394, squash de460522, CI green (run 46633168475); first run 46625840516 failed calendar.spec.ts:436 (the picker's current-month case on 2026-12-01, not this story's code), fixed on main by #395 (129b2329); set done by the epic 22 retro (2026-12-02); founder request 2026-11-26 (landing SEO, app noindex, www redirect); no migration; LANDING_INDEXABLE=1 for production awaits the founder confirming
   epic-21-retrospective: done
 
   # Personal accounts (Epic 22), added 2026-12-01 by
@@ -784,14 +784,14 @@ development_status:
   # Decisions P-1..P-13 (proposal 6) stand at the recommended defaults for planning;
   # none blocks building. 22.5 waits on the founder's legal texts to PUBLISH only.
   # Opening production signup stays D-S5 (section H), the founder's go, after 20.9.
-  epic-22: in-progress  # personal accounts; then 20.9 production
+  epic-22: done  # retro 2026-12-02: accepted-with-open-items; all 6 stories merged with CI green; FD-1..FD-11 decided 2026-12-02, FD-12 (the go) not given; then 20.9 production
   22-1-signing-up-makes-a-personal-account: done  # PR #398, squash de6e0626, CI green (run 46653614885); migration 0086; AD-29, AD-23 amended; security pass in review 1
   22-2-a-personal-account-sees-only-its-own-app: done  # PR #399, squash 8c0d32de, CI green (run 46676664964); first run 46666352758 failed (notify-boundary footer pin, e2e timeout), fixed by 8d0a5038; migration 0087; AD-29 amended
   22-3-upiši-svoj-turnus-the-person-sets-up-their-own-shifts: done  # PR #400, squash c27102e6, CI green (run 46699720273); runs 46690790236 (founding landed on Danas) and 46695996693 (card heading level) failed, fixed by 91bbdea5 and 286e586e; no migration; AD-24 amended
   22-4-in-a-personal-account-leave-always-wins: done  # PR #401, squash 5d5bb391, CI green (run 46709736758, the first and only run); engine rule R17 in the domain, no migration (AD-19 assembly narrowed); AD-29 amended; the /moj-turnus deferral resolved
   22-5-the-public-page-offers-besplatno-za-sebe-and-the-terms-and-p: done  # PR #402, squash 4095e32b, CI green (run 46720634722, the first and only run); landing doors + legal pages from uncommitted Markdown inputs, VITE_LEGAL_BASE_URL refusal; AD-28 amended; publishing waits: founder's legal texts (P-8)
   22-6-production-signup-is-ready-to-open: done  # PR #403, squash eec89903, CI green (run 46736135812; run 46732645627 failed the personal-isolation sweep on its own arguments, 23514 vs 23503, fixed by 3e316b81); D-S5 review run, D6 personal fixture, erasure script, DEPLOY §7.8/§9.15; no migration; founder decided FD-1..FD-11 at the recommended defaults 2026-12-02 (FD-12, the go, not given)
-  epic-22-retrospective: optional
+  epic-22-retrospective: done
 action_items:
   - id: "epic-4-retro-item-1-fix-c1-a-sati-name-for-a-member-no-longe"
     epic: 4
@@ -1668,3 +1668,69 @@ action_items:
     owner: "operator; dev"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-21-retro-2026-11-26.md"
+  - id: "epic-22-retro-item-112-a1-approve-promoting-0086-and-0087-past"
+    epic: 22
+    action: "A1 Approve promoting 0086 and 0087 past staging, in the same queue as
+      epic 21 A1 (0077-0085) and the earlier retros' migrations"
+    owner: "founder"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-22-retro-2026-12-02.md"
+  - id: "epic-22-retro-item-113-a2-opening-production-signup-after-20-9"
+    epic: 22
+    action: "A2 Opening production signup: after 20.9 and every box of DEPLOY 9.15,
+      give FD-12 (the go); before it, supply the dated legal texts (production refuses
+      the [datum] blank); then set LANDING_SIGNUP_URL"
+    owner: "founder"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-22-retro-2026-12-02.md"
+  - id: "epic-22-retro-item-114-a3-production-side-checks-before-h-6-mai"
+    epic: 22
+    action: "A3 Production-side checks before H 6: mail plan vs GoTrue and notify
+      volume (H 3), re-run signup-enumeration.mjs on production (B2), set VITE_LEGAL_BASE_URL
+      and VITE_CONTACT_EMAIL for production (deferred-work :2575, :2627)"
+    owner: "operator"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-22-retro-2026-12-02.md"
+  - id: "epic-22-retro-item-115-a4-process-bmad-build-toml-written-by-th"
+    epic: 22
+    action: "A4 Process (bmad-build.toml, written by the retro): UNRUN TESTS EXPECT
+      WHAT THE CODE DOES - unrun e2e reads route, heading level, role and name from
+      the code at the branch head, not the spec or Code Map; a both-ways DB comparison
+      keeps the real call's argument equalities (22.3 x2, 22.6; epic 21 C8)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-22-retro-2026-12-02.md"
+  - id: "epic-22-retro-item-116-a5-process-bmad-build-toml-written-by-th"
+    epic: 22
+    action: "A5 Process (bmad-build.toml, written by the retro): A PINNED COPY IN
+      ANY ROOT TEST FOLLOWS ITS SOURCE - a changed resource key, code or returned
+      shape greps all of test/ (DB-connecting included), e2e/ and smoke/ for pinned
+      copies and updates them in the same change (22.2 notify-boundary; epic 21 C4,
+      C8)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-22-retro-2026-12-02.md"
+  - id: "epic-22-retro-item-117-a6-process-bmad-build-toml-amended-by-th"
+    epic: 22
+    action: "A6 Process (bmad-build.toml, amended by the retro): the done-rule covers
+      every epic - before any story, chore or retro the orchestrator checks every
+      review key against gh pr list --state merged (21.28 lagged after #394); epic
+      21 A10(b)'s mechanical check stays open here"
+    owner: "dev; founder for the process"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-22-retro-2026-12-02.md"
+  - id: "epic-22-retro-item-118-a7-sweep-e2e-for-cases-that-move-relativ"
+    epic: 22
+    action: "A7 Sweep e2e for cases that move relative to today's month or the picker's
+      year and can cross a month or year boundary (calendar.spec.ts:436, #395); consider
+      widening e2e-midnight-guard to month and year boundaries"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-22-retro-2026-12-02.md"
+  - id: "epic-22-retro-item-119-a8-po-triage-of-epic-22-s-open-deferrals"
+    epic: 22
+    action: "A8 PO triage of epic 22's open deferrals: deferred-work :2578 (P-2, founder),
+      :2596, :2611, :2614, :2620, :2630; give each later story a story or close it"
+    owner: "PO (founder)"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-22-retro-2026-12-02.md"
