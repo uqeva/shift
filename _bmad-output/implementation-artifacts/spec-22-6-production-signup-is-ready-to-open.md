@@ -2,14 +2,14 @@
 title: 'Story 22.6: Production signup is ready to open'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 baseline_commit: '4095e32b77c8eaaad3a9e59b601cbb7a267de044'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-22-context.md'
 ---
 
-Status: in-review (built, CI pending; no PR yet). Spec auto-approved on an unattended run. Baseline `origin/main` with 22.5 merged (#402, `4095e32b`). Touches no hot file (`hr.json`, `index.css`, `components/ui/*`, `chrome.tsx`). No migration (0088 stays free). Founder decisions are listed, never taken.
+Status: done. PR #403, squash `eec89903`, CI green on run 46736135812 (2026-12-01); the first run, 46732645627, failed `test/personal-isolation.test.ts` alone (below, *CI fix*), fixed by `3e316b81`. Set done by story 20.9's change (2026-12-02), which also records the founder's decisions FD-1 to FD-11 at the recommended defaults (FD-12, the go, not given). Spec auto-approved on an unattended run. Baseline `origin/main` with 22.5 merged (#402, `4095e32b`). Touches no hot file (`hr.json`, `index.css`, `components/ui/*`, `chrome.tsx`). No migration (0088 stays free). Founder decisions are listed, never taken.
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
 
@@ -95,13 +95,13 @@ Status: in-review (built, CI pending; no PR yet). Spec auto-approved on an unatt
 **Commands:**
 - `pnpm typecheck && pnpm lint && pnpm build` -- clean.
 - `pnpm exec vitest run test/resource-hygiene.test.ts test/supabase-scaffold.test.ts test/notify-reminder.test.ts` and the other DB-free root files by name -- green.
-- DB files (`test/personal-isolation.test.ts`, the new case in `test/notify-boundary.test.ts`) and the e2e case -- written unrun; CI is their first run.
+- DB files (`test/personal-isolation.test.ts`, the new case in `test/notify-boundary.test.ts`) and the e2e case -- written unrun; CI ran them: green on run 46736135812 (PR #403), after one fix to the sweep's own arguments.
 
-**Results (2026-12-01, after review 1):** `pnpm typecheck`, `pnpm lint` and `pnpm build` clean. Eighteen DB-free root files pass by name (`resource-hygiene`, `supabase-scaffold` with the new erasure pin, `notify-reminder` with the bare-link cases, `email-layout`, `ci-scripts`, `coolify-deploy`, `self-hosted-stack`, `key-hygiene`, `feature-boundaries`, `import-cycles`, `landing`, `host-ops`, `host-hardening`, `static-hosting`, `localization-guard`, `localization-applied` after `pnpm build`, `e2e-plural`, `e2e-midnight-guard`): 4508 passed. No web, domain or ics source changed, so their unit suites were not re-run. NOT RUN locally (STRICT DATABASE RULE, the caller's rules): `test/personal-isolation.test.ts` (D6 both ways over both fixtures, five erasure cases), `test/notify-boundary.test.ts`'s personal claim case, and the phone case in `e2e/tests/auth/signup.spec.ts`; CI's fresh stack is their first run, and checklist D6, P6, P7, H 1 and H 5c read as checked only once it is green. Gitleaks is the orchestrator's before the push.
+**Results (2026-12-01, after review 1):** `pnpm typecheck`, `pnpm lint` and `pnpm build` clean. Eighteen DB-free root files pass by name (`resource-hygiene`, `supabase-scaffold` with the new erasure pin, `notify-reminder` with the bare-link cases, `email-layout`, `ci-scripts`, `coolify-deploy`, `self-hosted-stack`, `key-hygiene`, `feature-boundaries`, `import-cycles`, `landing`, `host-ops`, `host-hardening`, `static-hosting`, `localization-guard`, `localization-applied` after `pnpm build`, `e2e-plural`, `e2e-midnight-guard`): 4508 passed. No web, domain or ics source changed, so their unit suites were not re-run. NOT RUN locally (STRICT DATABASE RULE, the caller's rules): `test/personal-isolation.test.ts` (D6 both ways over both fixtures, five erasure cases), `test/notify-boundary.test.ts`'s personal claim case, and the phone case in `e2e/tests/auth/signup.spec.ts`; CI's fresh stack was their first run: run 46732645627 failed the personal-isolation sweep (below), run 46736135812 passed all of them (`test/personal-isolation.test.ts`, the notify-boundary claim case, the phone case in the e2e shards), so the checklist's D6, P6 and P7 now read PASS (story 20.9's change); H 1 and H 5c have their condition met and are left to the founder's H review. Gitleaks is the orchestrator's before the push.
 
 **CI fix (PR #403, first run).** Only `test/personal-isolation.test.ts` failed: all four sweep cases reported `replace_conflict_member(uuid, date, uuid, uuid, text, uuid): refused 23514 ≠ refused 23503`. Not a leak. The sweep fed `p_member_id` and `p_replacement_id` the same real member (the first row of one table), so the real call met 0038's `CONFLICT_REPLACEMENT_IS_ABSENT_MEMBER` (23514). The absent call's two different random ids reached the composite key instead (23503). The absent arguments now keep the real arguments' equalities, so the two calls differ only in whether the ids exist. Each function still has to answer the same code both ways, and the no-row-written checks are unchanged.
 
-Matrix coverage: Erase, Not personal, Unknown/missing, Files and Not single are `test/personal-isolation.test.ts`'s erasure cases; D6 outward and inward its two sweeps; Personal link is `test/notify-reminder.test.ts` (ran, green) and the real-claim case (unrun).
+Matrix coverage: Erase, Not personal, Unknown/missing, Files and Not single are `test/personal-isolation.test.ts`'s erasure cases; D6 outward and inward its two sweeps; Personal link is `test/notify-reminder.test.ts` (ran, green) and the real-claim case (green on CI, run 46736135812).
 
 **Review 1 (Blind Hunter, Epic AC Auditor, Unrun DB Test Auditor; the three layers the run asked for).** No intent gap; one spec wording defect (logged above). Patched:
 - The write sweep now reads a refusal as `refusedWrite` does (42501 or no row), so a NOT NULL or CHECK refusal can no longer hide a missing insert policy; each undone call releases its savepoint.

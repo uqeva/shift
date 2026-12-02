@@ -666,6 +666,8 @@ services:
       # included, on upstream failures at `error` and on some `warn` lines. So
       # only `crit` and above are written; every lesser gateway diagnostic is
       # given up, and outages are seen through the uptime check (20.8).
+      # The mail relay's own `AUTH_MAIL_RELAY` lines are written at `crit`
+      # for that reason (story 20.9, checklist B9).
       - KONG_LOG_LEVEL=crit
       # The one origin the functions route answers CORS for (story 20.2).
       - SHIFT_APP_URL=${SHIFT_APP_URL:?}
@@ -899,6 +901,18 @@ services:
                         if not allowed[kong.request.get_path()] then
                           return kong.response.exit(404, '{"message":"no Route matched with those values"}', { ["Content-Type"] = "application/json; charset=utf-8" })
                         end
+                      - |
+                        -- A8 (story 20.9): GoTrue's audit log reads the client from
+                        -- `X-Forwarded-For`, and takes its first address. Both the request
+                        -- header and the value Kong forwards name the client Kong resolved
+                        -- (AD-21), never what the client sent. GoTrue's per-IP limits still
+                        -- read `X-Real-IP`.
+                        local client_ip = kong.client.get_forwarded_ip()
+                        if client_ip ~= nil then
+                          kong.service.request.set_header("X-Forwarded-For", client_ip)
+                          -- What Kong forwards, whichever runloop phase computes it.
+                          ngx.var.upstream_x_forwarded_for = client_ip
+                        end
                 - name: cors
                 - name: key-auth
                   config:
@@ -935,8 +949,16 @@ services:
                         -- never by GoTrue. A readable body with an email
                         -- identity's address is then relayed in the background,
                         -- rebuilt from its route's fields alone.
+                        -- Story 20.9 (A10, FD-1): the chunk RETURNS the function Kong runs
+                        -- for each request (Kong keeps a returned function and runs it from
+                        -- then on), so `in_flight` lives as long as the worker, and Kong runs
+                        -- one (KONG_NGINX_WORKER_PROCESSES). It bounds the relays GoTrue is
+                        -- still answering: one past RELAY_BOUND is not relayed, and is logged
+                        -- as `AUTH_MAIL_RELAY <route> BUSY`. The client's answer never changes.
                         local cjson = require("cjson.safe")
                         local http = require("resty.http")
+                        local RELAY_BOUND = 8
+                        local in_flight = 0
                         -- address_kind: AD-12's predicate, the same rule as
                         -- private.address_kind (0066) and the vectors in
                         -- test/fixtures/synthesized-addresses.json.
@@ -961,52 +983,70 @@ services:
                         end
                         -- end address_kind
                         local routes = { ["/auth/v1/signup"] = "signup", ["/auth/v1/recover"] = "recover", ["/auth/v1/resend"] = "resend" }
-                        local route = routes[kong.request.get_path()]
-                        local payload
-                        if route ~= nil and kong.request.get_method() == "POST" then
-                          local raw = kong.request.get_raw_body()
-                          -- nil when Kong could not read the body (one buffered to a
-                          -- file): a fixed code, so a dropped request still shows.
-                          if raw == nil then ngx.log(ngx.ERR, "AUTH_MAIL_RELAY ", route, " UNREAD") end
-                          local body = cjson.decode(raw or "")
-                          -- The address as the predicate judged it: ASCII white
-                          -- space trimmed. Relayed only when every byte is printable
-                          -- ASCII, as GoTrue's own format check demands, so no
-                          -- Unicode case fold in GoTrue (U+0130, U+212A) can turn an
-                          -- address Kong called `email` into a synthesized one.
-                          local address = type(body) == "table" and type(body.email) == "string" and body.email:gsub("^[ \t\n\v\f\r]+", ""):gsub("[ \t\n\v\f\r]+$", "") or nil
-                          if address ~= nil and address_kind(address) == "email" and not address:find("[^\33-\126]") then
-                            if route == "signup" then
-                              if type(body.password) == "string" then payload = { email = address, password = body.password } end
-                            elseif route == "recover" then
-                              payload = { email = address }
-                            else
-                              payload = { email = address, type = "signup" }
+                        -- B9 (story 20.9): every AUTH_MAIL_RELAY line is written at `crit`,
+                        -- the level Kong writes (KONG_LOG_LEVEL), so a refused relay shows.
+                        local function relay_log(...) ngx.log(ngx.CRIT, "AUTH_MAIL_RELAY ", ...) end
+                        return function()
+                          local route = routes[kong.request.get_path()]
+                          local payload
+                          if route ~= nil and kong.request.get_method() == "POST" then
+                            local raw = kong.request.get_raw_body()
+                            -- nil when Kong could not read the body (one buffered to a
+                            -- file): a fixed code, so a dropped request still shows.
+                            if raw == nil then relay_log(route, " UNREAD") end
+                            local body = cjson.decode(raw or "")
+                            -- The address as the predicate judged it: ASCII white
+                            -- space trimmed. Relayed only when every byte is printable
+                            -- ASCII, as GoTrue's own format check demands, so no
+                            -- Unicode case fold in GoTrue (U+0130, U+212A) can turn an
+                            -- address Kong called `email` into a synthesized one.
+                            local address = type(body) == "table" and type(body.email) == "string" and body.email:gsub("^[ \t\n\v\f\r]+", ""):gsub("[ \t\n\v\f\r]+$", "") or nil
+                            if address ~= nil and address_kind(address) == "email" and not address:find("[^\33-\126]") then
+                              if route == "signup" then
+                                if type(body.password) == "string" then payload = { email = address, password = body.password } end
+                              elseif route == "recover" then
+                                payload = { email = address }
+                              else
+                                payload = { email = address, type = "signup" }
+                              end
                             end
                           end
-                        end
-                        if payload ~= nil then
-                          local encoded = cjson.encode(payload)
-                          local client_ip = kong.client.get_forwarded_ip()
-                          -- D8: a failed relay is logged as a fixed code and
-                          -- GoTrue's status, never with the address.
-                          local scheduled = ngx.timer.at(0, function(premature)
-                            if premature then return end
-                            local client = http.new()
-                            client:set_timeout(15000)
-                            local answer = client:request_uri("http://supabase-auth:9999/" .. route, {
-                              method = "POST",
-                              body = encoded,
-                              headers = { ["Content-Type"] = "application/json", ["X-Real-IP"] = client_ip },
-                            })
-                            local status = answer and answer.status or 0
-                            if status < 200 or status > 299 then
-                              ngx.log(ngx.ERR, "AUTH_MAIL_RELAY ", route, " ", status)
+                          if payload ~= nil and in_flight >= RELAY_BOUND then
+                            relay_log(route, " BUSY")
+                          elseif payload ~= nil then
+                            local encoded = cjson.encode(payload)
+                            local client_ip = kong.client.get_forwarded_ip()
+                            -- D8: a failed relay is logged as a fixed code and
+                            -- GoTrue's status, never with the address. A8 (story 20.9):
+                            -- GoTrue's audit log reads the client from `X-Forwarded-For`,
+                            -- its per-IP limits from `X-Real-IP`; both name the client.
+                            in_flight = in_flight + 1
+                            local scheduled = ngx.timer.at(0, function(premature)
+                              local status = 0
+                              if not premature then
+                                -- pcall: an error here must still release the slot.
+                                local ok, answer = pcall(function()
+                                  local client = http.new()
+                                  client:set_timeout(15000)
+                                  return client:request_uri("http://supabase-auth:9999/" .. route, {
+                                    method = "POST",
+                                    body = encoded,
+                                    headers = { ["Content-Type"] = "application/json", ["X-Real-IP"] = client_ip, ["X-Forwarded-For"] = client_ip },
+                                  })
+                                end)
+                                status = ok and answer and answer.status or 0
+                              end
+                              in_flight = in_flight - 1
+                              if premature then relay_log(route, " PREMATURE")
+                              elseif status < 200 or status > 299 then relay_log(route, " ", status) end
+                            end)
+                            if not scheduled then
+                              in_flight = in_flight - 1
+                              relay_log(route, " 0")
                             end
-                          end)
-                          if not scheduled then ngx.log(ngx.ERR, "AUTH_MAIL_RELAY ", route, " 0") end
+                          end
+                          return kong.response.exit(200, "{}", { ["Content-Type"] = "application/json" })
                         end
-                        return kong.response.exit(200, "{}", { ["Content-Type"] = "application/json" })
 
             ## The password and refresh grants, with their limit.
             - name: auth-v1-token
@@ -1033,6 +1073,18 @@ services:
                         local allowed = { ["/auth/v1/token"] = true }
                         if not allowed[kong.request.get_path()] then
                           return kong.response.exit(404, '{"message":"no Route matched with those values"}', { ["Content-Type"] = "application/json; charset=utf-8" })
+                        end
+                      - |
+                        -- A8 (story 20.9): GoTrue's audit log reads the client from
+                        -- `X-Forwarded-For`, and takes its first address. Both the request
+                        -- header and the value Kong forwards name the client Kong resolved
+                        -- (AD-21), never what the client sent. GoTrue's per-IP limits still
+                        -- read `X-Real-IP`.
+                        local client_ip = kong.client.get_forwarded_ip()
+                        if client_ip ~= nil then
+                          kong.service.request.set_header("X-Forwarded-For", client_ip)
+                          -- What Kong forwards, whichever runloop phase computes it.
+                          ngx.var.upstream_x_forwarded_for = client_ip
                         end
                 - name: cors
                 - name: key-auth
@@ -1088,6 +1140,18 @@ services:
                         local allowed = { ["/auth/v1/verify"] = true }
                         if not allowed[kong.request.get_path()] then
                           return kong.response.exit(404, '{"message":"no Route matched with those values"}', { ["Content-Type"] = "application/json; charset=utf-8" })
+                        end
+                      - |
+                        -- A8 (story 20.9): GoTrue's audit log reads the client from
+                        -- `X-Forwarded-For`, and takes its first address. Both the request
+                        -- header and the value Kong forwards name the client Kong resolved
+                        -- (AD-21), never what the client sent. GoTrue's per-IP limits still
+                        -- read `X-Real-IP`.
+                        local client_ip = kong.client.get_forwarded_ip()
+                        if client_ip ~= nil then
+                          kong.service.request.set_header("X-Forwarded-For", client_ip)
+                          -- What Kong forwards, whichever runloop phase computes it.
+                          ngx.var.upstream_x_forwarded_for = client_ip
                         end
                 - name: cors
                 - name: key-auth
@@ -1169,6 +1233,18 @@ services:
                         if not allowed[kong.request.get_path()] then
                           return kong.response.exit(404, '{"message":"no Route matched with those values"}', { ["Content-Type"] = "application/json; charset=utf-8" })
                         end
+                      - |
+                        -- A8 (story 20.9): GoTrue's audit log reads the client from
+                        -- `X-Forwarded-For`, and takes its first address. Both the request
+                        -- header and the value Kong forwards name the client Kong resolved
+                        -- (AD-21), never what the client sent. GoTrue's per-IP limits still
+                        -- read `X-Real-IP`.
+                        local client_ip = kong.client.get_forwarded_ip()
+                        if client_ip ~= nil then
+                          kong.service.request.set_header("X-Forwarded-For", client_ip)
+                          -- What Kong forwards, whichever runloop phase computes it.
+                          ngx.var.upstream_x_forwarded_for = client_ip
+                        end
                 - name: cors
                 - name: key-auth
                   config:
@@ -1234,6 +1310,18 @@ services:
                         if not allowed[kong.request.get_path()] then
                           return kong.response.exit(404, '{"message":"no Route matched with those values"}', { ["Content-Type"] = "application/json; charset=utf-8" })
                         end
+                      - |
+                        -- A8 (story 20.9): GoTrue's audit log reads the client from
+                        -- `X-Forwarded-For`, and takes its first address. Both the request
+                        -- header and the value Kong forwards name the client Kong resolved
+                        -- (AD-21), never what the client sent. GoTrue's per-IP limits still
+                        -- read `X-Real-IP`.
+                        local client_ip = kong.client.get_forwarded_ip()
+                        if client_ip ~= nil then
+                          kong.service.request.set_header("X-Forwarded-For", client_ip)
+                          -- What Kong forwards, whichever runloop phase computes it.
+                          ngx.var.upstream_x_forwarded_for = client_ip
+                        end
                 - name: cors
                 - name: key-auth
                   config:
@@ -1279,6 +1367,18 @@ services:
                         local allowed = { ["/auth/v1/health"] = true }
                         if not allowed[kong.request.get_path()] then
                           return kong.response.exit(404, '{"message":"no Route matched with those values"}', { ["Content-Type"] = "application/json; charset=utf-8" })
+                        end
+                      - |
+                        -- A8 (story 20.9): GoTrue's audit log reads the client from
+                        -- `X-Forwarded-For`, and takes its first address. Both the request
+                        -- header and the value Kong forwards name the client Kong resolved
+                        -- (AD-21), never what the client sent. GoTrue's per-IP limits still
+                        -- read `X-Real-IP`.
+                        local client_ip = kong.client.get_forwarded_ip()
+                        if client_ip ~= nil then
+                          kong.service.request.set_header("X-Forwarded-For", client_ip)
+                          -- What Kong forwards, whichever runloop phase computes it.
+                          ngx.var.upstream_x_forwarded_for = client_ip
                         end
                 - name: cors
                 - name: key-auth
@@ -1328,6 +1428,18 @@ services:
                         if not allowed[kong.request.get_path()] then
                           return kong.response.exit(404, '{"message":"no Route matched with those values"}', { ["Content-Type"] = "application/json; charset=utf-8" })
                         end
+                      - |
+                        -- A8 (story 20.9): GoTrue's audit log reads the client from
+                        -- `X-Forwarded-For`, and takes its first address. Both the request
+                        -- header and the value Kong forwards name the client Kong resolved
+                        -- (AD-21), never what the client sent. GoTrue's per-IP limits still
+                        -- read `X-Real-IP`.
+                        local client_ip = kong.client.get_forwarded_ip()
+                        if client_ip ~= nil then
+                          kong.service.request.set_header("X-Forwarded-For", client_ip)
+                          -- What Kong forwards, whichever runloop phase computes it.
+                          ngx.var.upstream_x_forwarded_for = client_ip
+                        end
                 - name: cors
 
             ## The admin API: the secret key alone (`admin-auth`, the operator).
@@ -1356,6 +1468,18 @@ services:
                         if path:sub(1, 15) ~= "/auth/v1/admin/" or path:find("//", 1, true) or path:find(";", 1, true)
                           or path:find("%", 1, true) or path:find("/.", 1, true) then
                           return kong.response.exit(404, '{"message":"no Route matched with those values"}', { ["Content-Type"] = "application/json; charset=utf-8" })
+                        end
+                      - |
+                        -- A8 (story 20.9): GoTrue's audit log reads the client from
+                        -- `X-Forwarded-For`, and takes its first address. Both the request
+                        -- header and the value Kong forwards name the client Kong resolved
+                        -- (AD-21), never what the client sent. GoTrue's per-IP limits still
+                        -- read `X-Real-IP`.
+                        local client_ip = kong.client.get_forwarded_ip()
+                        if client_ip ~= nil then
+                          kong.service.request.set_header("X-Forwarded-For", client_ip)
+                          -- What Kong forwards, whichever runloop phase computes it.
+                          ngx.var.upstream_x_forwarded_for = client_ip
                         end
                 - name: key-auth
                   config:

@@ -361,6 +361,23 @@ runs:
         DIST: apps/web/dist
       run: bash scripts/ci/deploy-images.sh deploy-web
 
+    # Story 20.9 (SECURITY-REVIEW-EPIC-19.md FD-10, DEPLOY.md §8.1 step 13):
+    # after a production deploy, production's signup door is still shut, in
+    # the database (`private.signup_settings.open` false) and in the running
+    # GoTrue (`disable_signup` true, which SHIFT_DISABLE_SIGNUP unset or `true`
+    # gives), read through Postgres over the tailnet. The PR that opens
+    # production (§9.15, H 6) retires this step.
+    - name: Production's signup door is shut
+      # Also after an earlier step failed: a half-done release is checked too.
+      if: ${{ !cancelled() && inputs.environment == 'production' }}
+      shell: bash
+      env:
+        PGPASSWORD: ${{ inputs.db-password }}
+        PGCONNECT_TIMEOUT: '10'
+        DB_HOST: ${{ inputs.db-host }}
+        DB_PORT: ${{ inputs.db-port }}
+      run: DB_URL="postgresql://postgres@$DB_HOST:$DB_PORT/postgres?sslmode=disable" bash scripts/ci/door-check.sh
+
     - name: Log out of GHCR
       if: always()
       shell: bash

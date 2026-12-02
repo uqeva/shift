@@ -1969,12 +1969,28 @@ migration is applied for a release whose images would be refused.
     middleware on this resource): a second value would fail the check. As
     for the functions, the container may already be the new one when the
     check fails: redeploy (§8.7) to return to the restored tag.
-13. The run summary names both images by digest, failed runs included (a
+13. **Production only: the signup door is still shut** (story 20.9,
+    `SECURITY-REVIEW-EPIC-19.md` FD-10; `scripts/ci/door-check.sh`). Over the
+    same tailnet connection, the job fails unless
+    `select open from private.signup_settings` is exactly `false` (one row),
+    and unless the running GoTrue answers `"disable_signup": true` on its own
+    `/settings`, which is what `SHIFT_DISABLE_SIGNUP` unset or `true` gives.
+    It runs after an earlier failed step too (not after a cancel).
+    The runner cannot reach GoTrue (Kong's allow-list answers
+    `/auth/v1/settings` with its 404, and the deploy-only Coolify token cannot
+    read an environment), so Postgres asks it inside the stack's network with
+    `net.http_get`, as the cron reaches `notify`, and the job reads the answer
+    from `net._http_response` (three requests, each polled for a minute at
+    most). A failure here comes after the release is live: it is an alarm, not
+    a rollback. Close the door at once (§9.15, *Closing*), then find who
+    opened it. The PR that opens production (§9.15, H 6 step 1) retires this
+    step in the same change.
+14. The run summary names both images by digest, failed runs included (a
     failed run's digests are not a rollback target); the job's outputs give
     the smoke jobs the app origin and the API URL. The waits are bounded by
     wall clock (restart 10 minutes, probe 5, origin 10, each plus one last
-    try), about 26 minutes at worst, so with the builds the deploy jobs'
-    timeout is 45.
+    try, and production's door check about 3), about 29 minutes at worst, so
+    with the builds the deploy jobs' timeout is 45.
 
 The pipeline uses no `supabase link`, `config push`, `secrets set`,
 `functions deploy` or `wrangler`, and holds no Supabase account token, no
@@ -3163,7 +3179,8 @@ founder's decision at D-S5, after the security review in
 **Production relays `/recover` to a GoTrue with no SMTP key.** Kong's mail
 routes are the same on every stack. On production no email identity exists,
 so nothing is sent and nothing is lost: GoTrue's failure is logged by Kong as
-`AUTH_MAIL_RELAY recover <status>`.
+`AUTH_MAIL_RELAY recover <status>` (at `crit` since story 20.9, so it is
+written).
 
 **GoTrue will not start a half-built open door.** Its entrypoint is a wrapper
 in the compose (`/usr/local/etc/auth-entrypoint.sh`). It refuses any boolean
@@ -3219,7 +3236,15 @@ than an IPv4 /8 or an IPv6 /32), sends GoTrue the
 resolved client as `X-Real-IP`, overwriting a client's own, and GoTrue's
 per-IP limits read it (`GOTRUE_RATE_LIMIT_HEADER`). Story 20.5 confirms on the
 host, for IPv4 and IPv6, that Kong's access log shows each client's own
-address, not Docker's gateway.
+address, not Docker's gateway. **GoTrue's audit log** (`auth.audit_log_entries.ip_address`)
+reads `X-Forwarded-For` instead, which staging found empty (checklist A8).
+Since story 20.9 every auth route's pre-function sets `X-Forwarded-For` to
+the same resolved client, replacing whatever the client sent (Kong then
+appends its own peer after it, and GoTrue takes the first address), and the
+mail relay sends it beside `X-Real-IP`. Check it once on each stack after the
+compose change reaches it: sign in, then over the tailnet
+`select ip_address from auth.audit_log_entries order by created_at desc limit 1;`
+must name your own address, not an empty value or a Docker address.
 
 **Kong's limits** are per client address (`rate-limiting`, `policy: local`),
 each an operator input defaulting to staging's value: the mail routes (signup,
@@ -3241,8 +3266,17 @@ other path, and any other spelling of these (a doubled `/`, `%75`, a trailing
 whatever the body, and relay to GoTrue in the background only an email
 identity's address, rebuilt from the route's own fields; a relay GoTrue
 refuses is logged by Kong as `AUTH_MAIL_RELAY <route> <status>`, never with
-the address (or `UNREAD` when Kong could not read the body), so a masked
-outage still shows in its log. `verify` passes only `{token_hash, type}` with a
+the address (or `UNREAD` when Kong could not read the body), at `crit`, the
+level Kong writes (story 20.9, checklist B9), so a masked outage shows in its
+log (a relay cut short by a worker's exit is `PREMATURE`). **At most eight relays wait on GoTrue at once** (story 20.9, checklist
+A10, founder decision FD-1): one more is not relayed, is logged as
+`AUTH_MAIL_RELAY <route> BUSY`, and its client gets the same `200 {}`. The
+count lives in Kong's one worker and drops as GoTrue answers (or the 15 s
+timeout ends a relay), so a burst from many addresses can no longer put
+GoTrue, and sign-in with it, behind for half a minute as on staging; the cost
+is that a real request inside such a burst gets no mail. A `BUSY` line in
+Kong's log outside a probe means an abuse wave: answer it with the circuit
+breaker (§9.15, *Closing*). `verify` passes only `{token_hash, type}` with a
 hex hash; a `PUT /user` naming `email` or `phone` is 422. Each route's spelling
 check, and the REST catch-all's refusal of any other spelling of
 `create_organization`, runs before every other plugin, so a variant is 404
@@ -3289,10 +3323,13 @@ account and sends little mail. Raising Kong's mail limit for the window lets
 about a hundred relays reach GoTrue within a few seconds, and at 0.1 CPU it fell
 behind: for about 35 s it answered the relays 504 and 500 (database and DNS
 dial timeouts in its log) and recovered by itself, with no restart. Run the
-probe when nobody else is using staging. Those failures show in GoTrue's log
-only: Kong runs at `KONG_LOG_LEVEL=crit`, so its `AUTH_MAIL_RELAY` lines
-(`ngx.ERR`) are not written at all, and a masked mail outage does NOT show in
-Kong's log as this section says above (`deferred-work.md`). Kong's limit is per client address, so one address
+probe when nobody else is using staging. Those failures then showed in GoTrue's log
+only: Kong runs at `KONG_LOG_LEVEL=crit`, and its `AUTH_MAIL_RELAY` lines
+were written at `ngx.ERR`, so they were dropped. Story 20.9 writes them at
+`crit` and bounds the relays at eight in flight (above), so a run like this
+one now shows `BUSY` lines in Kong's log instead of a stalled GoTrue; raise
+nothing but Kong's mail limits for the window, and expect most of a fast
+run's mail requests to be answered without a relay. Kong's limit is per client address, so one address
 cannot do this at staging's real values (5 an hour).
 
 **A dump carries the switch.** A staging dump holds
@@ -4378,14 +4415,18 @@ stay the operator's (§7.2, §7.7).
   green on CI, and nothing open at high severity.
 - H 4: backups (20.7) and monitoring (20.8) run on production.
 - H 5: the founder has decided the checklist's *Founder decisions* (FD-1 to
-  FD-12), the second factor and A10 among them.
+  FD-12), the second factor and A10 among them. **Decided 2026-12-02:** FD-1
+  to FD-11 at their recommended defaults; FD-12 (the go) is not given.
 - H 5c: self-service founds only personal accounts (pinned; nothing to set).
-- The deferred rows are done (FD-10): on production, the enumeration probe
-  re-run and passing (§9.9, B1, B2, B5); Kong sends GoTrue the client address
-  for its audit log (A8); Kong logs a refused relay at a level it writes (B9);
+- The deferred rows are done (FD-10). **Built by story 20.9 (2026-12-02), each
+  still to be seen working on a running stack:** Kong sends GoTrue the client
+  address for its audit log (A8; §9.9, *The client's address*, says how to
+  check it); Kong logs a refused relay at `crit`, the level it writes (B9);
   the production deploy job fails unless `signup_settings.open` is false and
-  `SHIFT_DISABLE_SIGNUP` is unset or `true` (the post-deploy door assertion);
-  the relay's concurrency bound, or the founder's acceptance of it (A10).
+  GoTrue answers `disable_signup: true` (§8.1 step 13, the post-deploy door
+  assertion); the relay holds at most eight in flight (A10, under FD-1).
+  **Still the operator's, on production:** the enumeration probe re-run and
+  passing (§9.9, B1, B2, B5), and H 3 below.
 - The founder keeps the published terms and privacy texts, each with its
   effective date, outside the repository (FD-7).
 
@@ -4434,7 +4475,9 @@ values; the database's are 0066's defaults.
 1. **A reviewed PR lets production build with `VITE_SIGNUP_ENABLED`.** Today
    `require-config.mjs` and the deploy action refuse it for production (A4);
    the PR lifts that refusal for production only, keeps the `VITE_LEGAL_BASE_URL`
-   and `VITE_CONTACT_EMAIL` requirements, and gets a security pass in its
+   and `VITE_CONTACT_EMAIL` requirements, retires the deploy job's door
+   assertion (§8.1 step 13, `scripts/ci/door-check.sh`), which would otherwise
+   fail every deploy once the door is open, and gets a security pass in its
    review. Merge it, set `vars.VITE_SIGNUP_ENABLED=true` on the `production`
    environment, and let the deploy build the SPA. Until step 3 the signup
    screens answer as for a shut door (Kong's one `200 {}`, no account made).
@@ -4481,3 +4524,77 @@ default (the evidence is the checklist's *D-S5 review*, FD-1 to FD-12):
 | FD-10 | Owners of the deferred dev and operator items above | 20.9 and the operator, before the go |
 | FD-11 | The inputs: dated legal texts, the provider line, `VITE_CONTACT_EMAIL`, `VITE_LEGAL_BASE_URL`, production's sending domain, keys and plan | As P-7, P-8 and this section say |
 | FD-12 | The go | After 20.9 and every box of section H |
+
+**Decided 2026-12-02 (the founder, "po preporuci"):** FD-1 to FD-11 at the
+recommended defaults above. FD-12, the go, is not given.
+
+### 9.16 Production on Coolify (story 20.9)
+
+**Status (2026-12-02): prepared in the repository, not stood up.** Production
+is the Coolify project `shift-production` on the same host as staging (H-1),
+stood up as §9.11 stood up staging, with the signup door **shut** (§9.15).
+Story 20.9's spec holds the ordered checklist of the operator's steps; this
+section is the configuration they use. Nothing here names a real host,
+address or secret: each `<…>` is filled in Coolify, in GitHub or on the host,
+never in this repository.
+
+**The names.** The app at `https://app.<domain>` (the `shift-web`
+application), the API at `https://api.<domain>` (Kong's domain in Coolify,
+`https://api.<domain>:8000`), and the public page at `https://<domain>` with
+`www.<domain>` redirected to it (§9.14). A records only, no AAAA (FD-1, as
+staging). **Waits on production's DNS records**, which the founder creates.
+
+**The stack's environment** is `deploy/coolify/supabase/production.env.example`,
+set in Coolify beside the compose: `SHIFT_APP_URL=https://app.<domain>`, both
+door switches `true`, P-12's Kong limits (§9.15), production's resource
+limits, its own loopback ports, `SHIFT_PROXY_CIDR` read from its own Docker
+network after the first start (§9.9), and fresh generated secrets that share
+no value with staging (H-6, H-8; checked on the host as §9.11 did). Two
+operator secrets wait on inputs: `RESEND_API_KEY` (`notify`'s) and
+`GOTRUE_SMTP_PASS` (GoTrue's own, FD-9, G1), two sending-only keys for the
+production sending domain, which **wait on the production Resend domain and
+keys**. With the door shut GoTrue may start with `GOTRUE_SMTP_PASS` empty;
+`notify` needs its key before the pilot is told to expect mail.
+
+**The `production` GitHub Environment** (§8.2): required reviewers, `main`
+only, and these values, each production's own.
+
+| Name | Kind | Production's value |
+| --- | --- | --- |
+| `APP_ORIGINS` | variable | `https://app.<domain>` (equal to the stack's `SHIFT_APP_URL`) |
+| `SUPABASE_API_URL` | variable | `https://api.<domain>` |
+| `SUPABASE_PUBLISHABLE_KEY` | variable | `sb_publishable_<production's generated value>` |
+| `VAPID_PUBLIC_KEY` | variable | production's own pair's public half (§3a) |
+| `DB_HOST` / `DB_PORT` | variables | the tailnet name and production's Postgres port (`tailscale serve`) |
+| `COOLIFY_API_URL` | variable | Coolify's API on the tailnet (the same as staging's) |
+| `COOLIFY_WEB_UUID` / `COOLIFY_FUNCTIONS_UUID` | variables | production's `shift-web` application and stack |
+| `VITE_CONTACT_EMAIL` | variable | `info@<domain>` (required for production) |
+| `VITE_LEGAL_BASE_URL` | variable | `https://<domain>` |
+| `VITE_SIGNUP_ENABLED` | variable | unset (or `false`); `require-config.mjs` refuses anything else for production |
+| `PRE_MIGRATION_BACKUP_AT` | variable | set only for a release with migrations, then cleared (§8.2 step 6) |
+| `SUPABASE_DB_PASSWORD` | secret | production's `SERVICE_PASSWORD_POSTGRES` |
+| `COOLIFY_API_TOKEN` | secret | a deploy-only token (§8.2) |
+| `TS_OAUTH_CLIENT_ID` / `TS_OAUTH_SECRET` | secrets | the `tag:ci` OAuth client (§8.2 step 5) |
+
+`smoke-production` is anonymous: no smoke account in production.
+
+**The host's side** (§9.12, §9.13): `/etc/shift-ops/production.env` from
+`deploy/host/ops.env.example` (production's stack, the daily backup timer,
+the drill); `OFFSITE=rclone` to the B2 bucket in the EU, which **waits on the
+B2 bucket and its key** (H-11; until then the nightly tailnet pull is the only
+off-host copy); `/etc/shift-ops/alert-hook` from
+`deploy/host/alert-hook.example` and Coolify's own notifications, which **wait
+on the alert channel** (the founder's choice, ntfy by default); and the
+uptime checks of §9.13 pointed at production's names.
+
+**The landing** (§9.14) is built for production with
+`LANDING_APP_URL=https://app.<domain>`, `LANDING_CONTACT_EMAIL=info@<domain>`,
+`LANDING_CANONICAL_URL=https://<domain>`, `LANDING_INDEXABLE=1`, the
+founder's dated terms and privacy texts and provider line, and no
+`LANDING_SIGNUP_URL` while the door is shut.
+
+**What production still waits on** (story 20.9's spec, *Founder inputs*):
+production's DNS records; the production Resend domain and its two keys; the
+B2 bucket and key; the alert channel; a passed restore drill; and the
+founder's go for production (story 20.9) and, separately, for opening signup
+(FD-12, §9.15).

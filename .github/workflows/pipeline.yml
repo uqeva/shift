@@ -99,7 +99,7 @@ jobs:
       - name: ShellCheck
         run: |
           shellcheck --version
-          shellcheck -x deploy/host/*.sh deploy/host/alert-hook.example deploy/web/render-headers.sh scripts/ci/probe-landing-image.sh scripts/ci/registry.sh scripts/ci/deploy-images.sh scripts/ci/runtime-parity.sh
+          shellcheck -x deploy/host/*.sh deploy/host/alert-hook.example deploy/web/render-headers.sh scripts/ci/probe-landing-image.sh scripts/ci/registry.sh scripts/ci/deploy-images.sh scripts/ci/door-check.sh scripts/ci/runtime-parity.sh
 
       - uses: ./.github/actions/setup
 
