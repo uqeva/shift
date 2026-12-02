@@ -2453,10 +2453,15 @@ describe('the self-hosted stack (story 20.1): the public repository', () => {
     const texts: [string, string, readonly string[]][] = [
       ...deployFiles
         .filter((file) => !file.endsWith('docker-compose.yml'))
-        .map((file): [string, string, readonly string[]] => [file, readFileSync(file, 'utf8'), []]),
+        // The signup report (20.10) posts to Resend's public API, a vendor, not a host of ours.
+        .map((file): [string, string, readonly string[]] => [
+          file,
+          readFileSync(file, 'utf8'),
+          file.endsWith('shift-ops.sh') ? ['api.resend.com'] : [],
+        ]),
       ['docker-compose.yml (header)', composeHeader, ['github.com']],
       ['docker-compose.yml (body)', composeText.slice(composeHeader.length), []],
-      ['DEPLOY.md §9', selfHosted, []],
+      ['DEPLOY.md §9', selfHosted, ['api.resend.com']],
       [SPEC_FILE, readFileSync(SPEC_FILE, 'utf8'), ['github.com']],
     ];
 
