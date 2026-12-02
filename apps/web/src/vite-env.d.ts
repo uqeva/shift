@@ -20,7 +20,8 @@ interface ImportMetaEnv {
   /**
    * Story 19.2 (AD-21's third switch): exactly `true` renders `/registracija`,
    * *Prijava*'s link to it and `/zaboravljena-lozinka`. Cosmetic, not a
-   * control; `scripts/ci/require-config.mjs` refuses it for production.
+   * control; `scripts/ci/require-config.mjs` refused it for production until
+   * story 20.10 (the founder's go, DEPLOY.md §9.15).
    */
   readonly VITE_SIGNUP_ENABLED?: string;
   /**

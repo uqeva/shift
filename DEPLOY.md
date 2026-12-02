@@ -1969,22 +1969,34 @@ migration is applied for a release whose images would be refused.
     middleware on this resource): a second value would fail the check. As
     for the functions, the container may already be the new one when the
     check fails: redeploy (§8.7) to return to the restored tag.
-13. **Production only: the signup door is still shut** (story 20.9,
-    `SECURITY-REVIEW-EPIC-19.md` FD-10; `scripts/ci/door-check.sh`). Over the
-    same tailnet connection, the job fails unless
-    `select open from private.signup_settings` is exactly `false` (one row),
-    and unless the running GoTrue answers `"disable_signup": true` on its own
-    `/settings`, which is what `SHIFT_DISABLE_SIGNUP` unset or `true` gives.
-    It runs after an earlier failed step too (not after a cancel).
+13. **Production only: the signup door is as declared** (story 20.9,
+    `SECURITY-REVIEW-EPIC-19.md` FD-10, widened by story 20.10;
+    `scripts/ci/door-check.sh`). The `production` environment's
+    `SIGNUP_DOOR` variable declares the door: `shut` (or unset, or empty; the
+    state production stands up in) or `open` (after the founder's go and
+    §9.15's steps 2 and 3). The *Check configuration* step refuses any other
+    value before anything deploys. Over the same tailnet connection the job
+    reads `select open from private.signup_settings` (exactly one row) and
+    the running GoTrue's `"disable_signup"` on its own `/settings`
+    (`SHIFT_DISABLE_SIGNUP` unset or `true` gives `true`), and fails unless:
+    - declared `shut`: the database switch is `false` **and** GoTrue answers
+      `true`;
+    - declared `open`: GoTrue answers `false`, and the database switch is
+      `true`. A database switch that is `false` passes with a warning: that is
+      the circuit breaker (§9.15, *Closing*), the one step that may stand
+      alone during an abuse wave.
+
+    A door half open either way fails. It runs after an earlier failed step
+    too (not after a cancel).
     The runner cannot reach GoTrue (Kong's allow-list answers
     `/auth/v1/settings` with its 404, and the deploy-only Coolify token cannot
     read an environment), so Postgres asks it inside the stack's network with
     `net.http_get`, as the cron reaches `notify`, and the job reads the answer
     from `net._http_response` (three requests, each polled for a minute at
     most). A failure here comes after the release is live: it is an alarm, not
-    a rollback. Close the door at once (§9.15, *Closing*), then find who
-    opened it. The PR that opens production (§9.15, H 6 step 1) retires this
-    step in the same change.
+    a rollback. A door open while declared shut: close it at once (§9.15,
+    *Closing*), then find who opened it. A door declared open that GoTrue
+    keeps shut: finish §9.15's step 2, or declare it shut.
 14. The run summary names both images by digest, failed runs included (a
     failed run's digests are not a rollback target); the job's outputs give
     the smoke jobs the app origin and the API URL. The waits are bounded by
@@ -2052,6 +2064,7 @@ environment's own; staging and production never share one (H-8).
 | `COOLIFY_FUNCTIONS_UUID` | variable | the Supabase stack's (service's) uuid in Coolify |
 | `VITE_CONTACT_EMAIL` | variable | story 22.2 (AD-29, P-7): the platform's contact address, `info@<domain>`, which the app's line *Za tvrtke i organizacije: javi nam se* opens as a `mailto:` (on `/registracija`, and in a personal account's navigation and *Kalendar*). Inlined into the bundle at build time, never committed. **Production:** required; `require-config.mjs` refuses the deploy when it is missing, malformed, or on a reserved or placeholder domain (`example.*`, `.invalid`, `.test`, `localhost`). **Staging:** set it too, before the first staging deploy of story 22.2: staging's signup door is open, so a stranger's personal account shows the line, and without the variable it is plain text with no way to write (`deferred-work.md`, the staging SPA inputs, with 22.5's `VITE_LEGAL_BASE_URL`) |
 | `VITE_LEGAL_BASE_URL` | variable | story 22.5 (AD-28 as amended, O2, `SECURITY-REVIEW-EPIC-19.md` H 5b): the public page's canonical origin, a bare `https://<domain>` (the same value as the landing's `LANDING_CANONICAL_URL`; staging: the staging page's own hostname), under which `/registracija` links *Uvjeti korištenja* and *Izjava o privatnosti*. Inlined into the bundle at build time, never committed. **Every environment:** `require-config.mjs` refuses the deploy when `VITE_SIGNUP_ENABLED` opens the door and this is missing, and refuses a value that is set but is not a bare `https` origin or is on a reserved or placeholder domain; the deploy action's build refuses an open door without it again. **Staging:** its door is open, so set it, to the staging landing's origin (whose image serves the placeholder legal pages unless built with the founder's texts), before the first staging deploy of story 22.5, or that deploy fails |
+| `SIGNUP_DOOR` | variable | story 20.10, **production only**: the state the post-deploy door check (§8.1 step 13) expects, `shut` or `open`; unset or empty means `shut`. `require-config.mjs` refuses any other value before anything deploys, and refuses `open` unless `VITE_SIGNUP_ENABLED` is exactly `true` (so the legal base is required with it). Set it to `open` only after §9.15's steps 2 and 3, and back to `shut` when the door closes (§9.15, *Closing*). Staging's jobs do not read it |
 
 **5. The tailnet ACL** (the founder's): `tag:ci` may reach the two Postgres
 ports and the Coolify API port on the server, and nothing else; the OAuth
@@ -3166,12 +3179,15 @@ founder's decision at D-S5, after the security review in
    `attempts_per_account` 10) are changed the same way.
 3. **The SPA.** `VITE_SIGNUP_ENABLED` renders the signup screens
    (`/registracija`, *Prijava*'s link to it, `/zaboravljena-lozinka`; story
-   19.2). It is a cosmetic switch, not a control: `require-config.mjs` refuses
-   it for production, so production's deploy fails if the variable is set on
-   that environment to anything but `false`. The deploy action's build reads
-   it only from its `signup-enabled` input, which each deploy job passes from
-   the same `vars.VITE_SIGNUP_ENABLED`, and refuses it again for production.
-   Set it to `true` on the `staging` environment when staging opens. Vite
+   19.2). It is a cosmetic switch, not a control. Until the founder's go
+   (FD-12, 2026-12-02) `require-config.mjs` refused it for production; story
+   20.10, §9.15's H 6 step 1, lifted that refusal. An open door still needs
+   `VITE_LEGAL_BASE_URL` in every environment, and production still needs
+   `VITE_CONTACT_EMAIL`. The deploy action's build reads it only from its
+   `signup-enabled` input, which each deploy job passes from the same
+   `vars.VITE_SIGNUP_ENABLED`, and builds production with it forced to
+   `false` unless it is exactly `true`. Set it to `true` on the `staging`
+   environment when staging opens, and on `production` at §9.15's step 1. Vite
    inlines it at build time, so a change takes effect only with the next
    deploy's build, opening or shutting alike; the GoTrue and SQL switches act
    at once.
@@ -4409,14 +4425,28 @@ section H is checked; the *D-S5 review* there lists what is still open. Self-
 service signup founds **personal accounts only** (AD-29, H 5c); organizations
 stay the operator's (§7.2, §7.7).
 
+**The go was given on 2026-12-02 (FD-12):** open production signup as soon as
+production stands up. The founder **waived H 4's off-host half** for the
+first signups (below): H 4 is *waived by the founder*, not met. Story 20.10
+built step 1 (the PR) and the daily signup report (§9.17).
+
 **Before the go (every box of section H but 6).**
 
 - H 1: the D-S5 review is complete, its cases written unrun (D6, P6, P7)
   green on CI, and nothing open at high severity.
-- H 4: backups (20.7) and monitoring (20.8) run on production.
+- H 4: backups (20.7) and monitoring (20.8) run on production. **Waived by
+  the founder on 2026-12-02, until the first real signups:** the off-host
+  copy to B2 (H-11, §9.12's `OFFSITE=rclone`) and the ntfy alert channel
+  (H-13, §9.13's alert hook) are not required before the go. The founder
+  accepts the risk of losing early users' data if the host dies, and sets
+  up B2 and ntfy when the first person registers (the daily report, §9.17,
+  says when). Production's local nightly sets and the on-host jobs check
+  (§9.12, §9.13) still run from its stand-up; this waiver does not make H 4
+  met, and its box stays unchecked until B2 and ntfy run on production.
 - H 5: the founder has decided the checklist's *Founder decisions* (FD-1 to
   FD-12), the second factor and A10 among them. **Decided 2026-12-02:** FD-1
-  to FD-11 at their recommended defaults; FD-12 (the go) is not given.
+  to FD-11 at their recommended defaults; FD-12 (the go) **given the same
+  day**, with H 4's waiver above.
 - H 5c: self-service founds only personal accounts (pinned; nothing to set).
 - The deferred rows are done (FD-10). **Built by story 20.9 (2026-12-02), each
   still to be seen working on a running stack:** Kong sends GoTrue the client
@@ -4424,7 +4454,8 @@ stay the operator's (§7.2, §7.7).
   check it); Kong logs a refused relay at `crit`, the level it writes (B9);
   the production deploy job fails unless `signup_settings.open` is false and
   GoTrue answers `disable_signup: true` (§8.1 step 13, the post-deploy door
-  assertion); the relay holds at most eight in flight (A10, under FD-1).
+  assertion; story 20.10 made it check the declared state, `SIGNUP_DOOR`);
+  the relay holds at most eight in flight (A10, under FD-1).
   **Still the operator's, on production:** the enumeration probe re-run and
   passing (§9.9, B1, B2, B5), and H 3 below.
 - The founder keeps the published terms and privacy texts, each with its
@@ -4472,37 +4503,57 @@ values; the database's are 0066's defaults.
 
 **The go, then in this order (H 6).**
 
-1. **A reviewed PR lets production build with `VITE_SIGNUP_ENABLED`.** Today
-   `require-config.mjs` and the deploy action refuse it for production (A4);
-   the PR lifts that refusal for production only, keeps the `VITE_LEGAL_BASE_URL`
-   and `VITE_CONTACT_EMAIL` requirements, retires the deploy job's door
-   assertion (§8.1 step 13, `scripts/ci/door-check.sh`), which would otherwise
-   fail every deploy once the door is open, and gets a security pass in its
+1. **A reviewed PR lets production build with `VITE_SIGNUP_ENABLED`.** Built
+   by story 20.10 (branch `story/20-10-open-production-signup`):
+   `require-config.mjs` and the deploy action no longer refuse it for
+   production (A4); `VITE_LEGAL_BASE_URL` and `VITE_CONTACT_EMAIL` stay
+   required; production's bundle is still built with the switch forced off
+   unless it is exactly `true`. The deploy job's door check (§8.1 step 13,
+   `scripts/ci/door-check.sh`) is **kept, not retired**: it now checks the
+   door against the state the `production` environment declares in
+   `SIGNUP_DOOR` (`shut` when unset). The PR had a security pass in its
    review. Merge it, set `vars.VITE_SIGNUP_ENABLED=true` on the `production`
-   environment, and let the deploy build the SPA. Until step 3 the signup
-   screens answer as for a shut door (Kong's one `200 {}`, no account made).
+   environment (leave `SIGNUP_DOOR` unset or `shut`), and let the deploy
+   build the SPA; its door check still expects shut and passes. Until step
+   3 the signup screens answer as for a shut door (Kong's one `200 {}`, no
+   account made).
 2. **The operator sets production's GoTrue environment** on the auth resource
    (`SHIFT_DISABLE_SIGNUP=false`, `SHIFT_MAILER_AUTOCONFIRM=false`,
    `GOTRUE_SMTP_PASS`, `SHIFT_AUTH_EMAIL_FROM`, `SHIFT_PROXY_CIDR`) and
    restarts auth. `supabase-auth`'s log must show no `auth-entrypoint:` refusal.
 3. **The operator opens the database switch** over the tailnet:
    `update private.signup_settings set open = true where id;`
-4. **Check it once, end to end.** Sign up a test inbox the founder reads,
+4. **The operator declares the door open:** set `vars.SIGNUP_DOOR=open` on
+   the `production` environment. Do steps 2 to 4 together, with no merge to
+   `main` in between: a production deploy that runs while GoTrue is open and
+   the door is still declared shut fails its door check (an alarm, not a
+   rollback; finish the steps, then re-run the job).
+5. **Check it once, end to end.** Sign up a test inbox the founder reads,
    confirm, found the personal account, see *Moj turnus*; then erase that
    account with §7.8's script (which also proves erasure on production).
-5. **Then the landing's door:** rebuild the landing with `LANDING_SIGNUP_URL`
+   Re-run the last production deploy job, or wait for the next one: its door
+   check must pass with *the door is declared open*.
+6. **Then the landing's door:** rebuild the landing with `LANDING_SIGNUP_URL`
    (*Besplatno za sebe*, §9.14) and deploy it.
+7. **Install the daily signup report** on production's host (§9.17), if it
+   is not already running.
 
 **Closing** is not the strict reverse, on purpose: `open = false` FIRST,
 because it acts at once and alone stops new accounts and personal accounts
-(the circuit breaker for an abuse wave, checklist A10). Then the landing
-without `LANDING_SIGNUP_URL` (until it is redeployed, its button leads to a
-signup that creates nothing), then the GoTrue environment
-(`SHIFT_DISABLE_SIGNUP=true`, which also stops mail to known addresses), then a
-PR restoring the SPA's refusal.
+(the circuit breaker for an abuse wave, checklist A10). A deploy while only
+the breaker is down still passes, with a warning (§8.1 step 13). Then the
+landing without `LANDING_SIGNUP_URL` (until it is redeployed, its button
+leads to a signup that creates nothing), then the GoTrue environment
+(`SHIFT_DISABLE_SIGNUP=true`, which also stops mail to known addresses), then
+`vars.SIGNUP_DOOR=shut` (or unset) on the `production` environment, then, to
+close for good, `vars.VITE_SIGNUP_ENABLED` unset and a PR putting
+`production: ['VITE_SIGNUP_ENABLED']` back into `require-config.mjs`'s
+`REFUSED_BY_ENVIRONMENT`.
 
-**The first weeks.** Run `signup-report.sql` (§9.10) daily: accounts and
-foundings against the ceilings, the attempts, the recent accounts. A day that
+**The first weeks.** The daily signup report (§9.17) mails the counts at
+08:00; on a day with signups, or a ceiling reached, run `signup-report.sql`
+(§9.10) for the detail: accounts and foundings against the ceilings, the
+attempts, the recent accounts. A day that
 reaches a ceiling shuts signup for everyone for up to a day (A10, the
 accepted denial of service); answer an abuse wave with the circuit breaker,
 not by raising the ceiling.
@@ -4523,10 +4574,12 @@ default (the evidence is the checklist's *D-S5 review*, FD-1 to FD-12):
 | FD-9 | G1, staging's shared Resend key | Accept on staging; production's GoTrue has its own |
 | FD-10 | Owners of the deferred dev and operator items above | 20.9 and the operator, before the go |
 | FD-11 | The inputs: dated legal texts, the provider line, `VITE_CONTACT_EMAIL`, `VITE_LEGAL_BASE_URL`, production's sending domain, keys and plan | As P-7, P-8 and this section say |
-| FD-12 | The go | After 20.9 and every box of section H |
+| FD-12 | The go | After 20.9 and every box of section H. **Given 2026-12-02**, H 4 waived until the first real signups (above) |
 
 **Decided 2026-12-02 (the founder, "po preporuci"):** FD-1 to FD-11 at the
-recommended defaults above. FD-12, the go, is not given.
+recommended defaults above. **FD-12, the go, given the same day:** open
+production signup as soon as production stands up, with H 4's off-host
+backups (B2) and alert channel (ntfy) waived until the first real signups.
 
 ### 9.16 Production on Coolify (story 20.9)
 
@@ -4598,3 +4651,58 @@ production's DNS records; the production Resend domain and its two keys; the
 B2 bucket and key; the alert channel; a passed restore drill; and the
 founder's go for production (story 20.9) and, separately, for opening signup
 (FD-12, §9.15).
+
+### 9.17 The daily signup report (story 20.10)
+
+Every day at **08:00 Europe/Zagreb** the host mails the founder a short
+plain-text summary in Croatian of production's last 24 hours, a zero day
+included (*0 novih računa*): new accounts (email identities, confirmed and
+unconfirmed), personal accounts founded, the running total of personal
+accounts, the database switch and the two daily ceilings, with a warning line
+when a ceiling is reached. **Counts only:** it never carries an address of
+anyone who signed up; for those, run `signup-report.sql` over the tailnet
+(§9.10). It is `shift-ops signup-report <env>` (`deploy/host/shift-ops.sh`),
+run by `shift-signup-report@<env>.timer`; its query is read-only and reuses
+`signup-report.sql`'s definitions. A failure (the database, Resend, the key
+file) fails the unit, which runs `shift-alert@` like the backup and the jobs
+check (§9.13).
+
+It sends through **Resend's HTTP API** (`https://api.resend.com/emails`) with
+its own **sending-only** key (Resend: *API Keys*, permission *Sending
+access*, restricted to production's sending domain), never GoTrue's or
+`notify`'s key. The key lives in a root-only file; curl reads it from stdin,
+so it is on no command line and in no log.
+
+**Install** (as root on production's host, from a checkout of `main` at
+`deploy/host`; `shift-ops` itself is §9.12's):
+
+1. Create the key in Resend (sending access, production's domain) and write
+   it, alone on one line, to `/etc/shift-ops/resend-report.key`:
+   `install -m 0600 -o root -g root /dev/null /etc/shift-ops/resend-report.key`,
+   then paste the key into it with an editor (not on a command line).
+2. Add to `/etc/shift-ops/production.env` (`ops.env.example` lists them):
+
+   ```
+   SIGNUP_REPORT=resend
+   REPORT_FROM=Smjenko <report@<domain>>
+   REPORT_TO=<the founder's address>
+   REPORT_KEY_FILE=/etc/shift-ops/resend-report.key
+   ```
+
+   `REPORT_FROM` is on a domain verified in that Resend account;
+   `REPORT_TO` holds one to five addresses, space-separated. None of these
+   values is ever committed.
+3. `./shift-ops.sh install production` (add `--no-jobs-check` only if the
+   jobs check is not wanted yet): it installs the new units and, because
+   `SIGNUP_REPORT=resend`, enables `shift-signup-report@production.timer`
+   beside the backup and jobs-check timers. Re-running it is safe.
+4. Check: `shift-ops config production` shows *signup report daily 08:00
+   Europe/Zagreb*; `shift-ops signup-report production --print` prints
+   today's message without sending; `systemctl start
+   shift-signup-report@production.service` sends one now, and
+   `journalctl -u shift-signup-report@production.service -n 20` shows
+   *sent the signup report*. `systemctl list-timers 'shift-*'` shows the
+   next 08:00.
+
+**To stop it,** set `SIGNUP_REPORT=off` and re-run `install`, which disables
+the timer; revoke the key in Resend and delete the key file.

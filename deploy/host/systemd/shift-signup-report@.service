@@ -1,0 +1,22 @@
+# Story 20.10: the <instance> stack's daily signup report (`shift-ops
+# signup-report <env>`): new accounts in the last 24 hours, confirmed and
+# unconfirmed, personal accounts founded and the running total, mailed through
+# Resend's HTTP API. Counts only, never an address of anyone who signed up.
+# Read-only: the query runs in a read-only transaction. DEPLOY.md §9.17.
+#
+# A failure runs shift-alert@ (the founder's alert hook).
+[Unit]
+Description=Shift: mail the %i stack's daily signup report
+After=docker.service network-online.target
+Wants=docker.service network-online.target
+OnFailure=shift-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/shift-ops signup-report %i
+UMask=0077
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes

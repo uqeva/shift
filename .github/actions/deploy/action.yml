@@ -90,9 +90,19 @@ inputs:
     description: >-
       Story 19.2 (AD-21's third switch): VITE_SIGNUP_ENABLED for this build,
       passed ONLY from the same vars.VITE_SIGNUP_ENABLED the calling job's
-      Check configuration step hands require-config.mjs, which refuses it for
-      production. Exactly true renders the signup screens; anything else
-      leaves them out.
+      Check configuration step hands require-config.mjs (which, since story
+      20.10, refuses it for no environment, but refuses an open door without
+      VITE_LEGAL_BASE_URL). Exactly true renders the signup screens; anything
+      else leaves them out.
+    required: false
+    default: ''
+  signup-door:
+    description: >-
+      Story 20.10 (DEPLOY.md §8.1 step 13, §9.15): the state production's
+      signup door is declared to be in, passed ONLY from the same
+      vars.SIGNUP_DOOR the calling job's Check configuration step hands
+      require-config.mjs: shut (or empty) or open. The production door check
+      fails unless the running door matches it. Staging ignores it.
     required: false
     default: ''
 
@@ -147,9 +157,9 @@ runs:
     # bundle (and its own CSP, which names this API origin).
     #
     # Story 19.2: VITE_SIGNUP_ENABLED comes from the signup-enabled input
-    # alone. require-config.mjs has already refused it for production in the
-    # calling job; the build refuses it again here, so a production bundle can
-    # never carry the signup screens whatever a caller passes.
+    # alone. Story 20.10 (the founder's go, FD-12; DEPLOY.md §9.15, H 6 step 1)
+    # lifted production's refusal: production builds the signup screens when
+    # the production environment's variable is exactly true.
     - name: Build apps/web for ${{ inputs.environment }}
       shell: bash
       env:
@@ -161,10 +171,6 @@ runs:
         VITE_CONTACT_EMAIL: ${{ inputs.contact-email }}
         VITE_LEGAL_BASE_URL: ${{ inputs.legal-base-url }}
       run: |
-        if [ "$ENVIRONMENT" = production ] && [ -n "$VITE_SIGNUP_ENABLED" ] && [ "$VITE_SIGNUP_ENABLED" != false ]; then
-          echo "::error title=Refused variable::VITE_SIGNUP_ENABLED is set for production (AD-21)"
-          exit 1
-        fi
         # Story 22.5 (O2): an open door always links the terms and the privacy
         # notice; require-config.mjs has refused this already, and the build
         # refuses it again whatever a caller passes.
@@ -172,9 +178,10 @@ runs:
           echo "::error title=Refused variable::VITE_SIGNUP_ENABLED is set without VITE_LEGAL_BASE_URL (AD-28, O2)"
           exit 1
         fi
-        # Fail closed (19.2's security review): production's bundle is built
-        # with the switch explicitly off, so no .env file can turn it on.
-        if [ "$ENVIRONMENT" = production ]; then
+        # Fail closed (19.2's security review, kept by 20.10): production's
+        # bundle is built with the switch explicitly off unless the input is
+        # exactly true, so no .env file can turn it on.
+        if [ "$ENVIRONMENT" = production ] && [ "$VITE_SIGNUP_ENABLED" != true ]; then
           export VITE_SIGNUP_ENABLED=false
         fi
         pnpm --filter "@shift/web..." build
@@ -361,13 +368,13 @@ runs:
         DIST: apps/web/dist
       run: bash scripts/ci/deploy-images.sh deploy-web
 
-    # Story 20.9 (SECURITY-REVIEW-EPIC-19.md FD-10, DEPLOY.md §8.1 step 13):
-    # after a production deploy, production's signup door is still shut, in
-    # the database (`private.signup_settings.open` false) and in the running
-    # GoTrue (`disable_signup` true, which SHIFT_DISABLE_SIGNUP unset or `true`
-    # gives), read through Postgres over the tailnet. The PR that opens
-    # production (§9.15, H 6) retires this step.
-    - name: Production's signup door is shut
+    # Story 20.9 (SECURITY-REVIEW-EPIC-19.md FD-10, DEPLOY.md §8.1 step 13),
+    # widened by story 20.10 (§9.15, H 6): after a production deploy,
+    # production's signup door is as the production environment declares it
+    # (SIGNUP_DOOR: shut, the default, or open), in the database
+    # (`private.signup_settings.open`) and in the running GoTrue
+    # (`disable_signup`), read through Postgres over the tailnet.
+    - name: Production's signup door is as declared
       # Also after an earlier step failed: a half-done release is checked too.
       if: ${{ !cancelled() && inputs.environment == 'production' }}
       shell: bash
@@ -376,6 +383,7 @@ runs:
         PGCONNECT_TIMEOUT: '10'
         DB_HOST: ${{ inputs.db-host }}
         DB_PORT: ${{ inputs.db-port }}
+        SIGNUP_DOOR: ${{ inputs.signup-door }}
       run: DB_URL="postgresql://postgres@$DB_HOST:$DB_PORT/postgres?sslmode=disable" bash scripts/ci/door-check.sh
 
     - name: Log out of GHCR

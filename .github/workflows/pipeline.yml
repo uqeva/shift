@@ -753,8 +753,11 @@ jobs:
           COOLIFY_FUNCTIONS_UUID: ${{ vars.COOLIFY_FUNCTIONS_UUID }}
           TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
-          # Story 19.1 (AD-21): refused for production by require-config itself.
+          # Story 19.1 (AD-21): refused for production by require-config itself
+          # until story 20.10 lifted it (the founder's go, DEPLOY.md §9.15).
           VITE_SIGNUP_ENABLED: ${{ vars.VITE_SIGNUP_ENABLED }}
+          # Story 20.10: the door's declared state (shut or open), checked after the deploy.
+          SIGNUP_DOOR: ${{ vars.SIGNUP_DOOR }}
           # Story 22.2 (P-7): required for production, a real address, by require-config itself.
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
           # Story 22.5 (O2): required wherever VITE_SIGNUP_ENABLED opens the door, by require-config itself.
@@ -792,9 +795,11 @@ jobs:
           registry-token: ${{ github.token }}
           functions-image: ${{ needs.deploy-staging.outputs.functions-image }}
           pre-migration-backup-at: ${{ vars.PRE_MIGRATION_BACKUP_AT }}
-          # Story 19.2: the variable require-config.mjs refused above if set;
-          # the action refuses it for production again before it builds.
+          # Story 19.2: the variable require-config.mjs checked above; story
+          # 20.10 lifted production's refusal (DEPLOY.md §9.15, H 6 step 1).
           signup-enabled: ${{ vars.VITE_SIGNUP_ENABLED }}
+          # Story 20.10: the door's declared state, the variable the check above read.
+          signup-door: ${{ vars.SIGNUP_DOOR }}
           # Story 22.2 (P-7): the contact line's address, the variable the check above read.
           contact-email: ${{ vars.VITE_CONTACT_EMAIL }}
           # Story 22.5 (O2): the legal pages' origin, the variable the check above read.

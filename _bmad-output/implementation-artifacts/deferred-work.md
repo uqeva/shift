@@ -2629,3 +2629,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-22-6-production-signup-is-ready-to-open.md`
   summary: OWNER a later story (test). `delete-personal-account.sql`'s `ERASURE_INCOMPLETE` refusal has no DB case: no consistent scene leaves a row with the organization's id after the cascade. The success case runs inside a rolled-back transaction, so 0002's deferred `members_organization_keeps_an_admin` never fires at a commit (its function returns early when the organization is gone, so production is safe).
   evidence: 22.6 review 1 (Blind Hunter, Unrun DB Test Auditor).
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-20-10-open-production-signup-and-a-daily-signup-report.md`
+  summary: Nothing checks production's signup door between deploys. The post-deploy door check (DEPLOY.md §8.1 step 13) runs only in the production deploy job, and the daily signup report (§9.17) shows the database switch alone, not GoTrue's `disable_signup` nor the declared `SIGNUP_DOOR`; a GoTrue environment changed on Coolify without a deploy goes unseen until the next deploy.
+  evidence: story 20.10's security pass (2026-12-02), finding L2, low (drift, not an open door: the door needs both switches). Fix when wanted: an expected `SIGNUP_DOOR` key in the ops env file and an UPOZORENJE line in the mail on a mismatch; reading GoTrue's `/settings` needs pg_net (a write), outside `psql_ro`.

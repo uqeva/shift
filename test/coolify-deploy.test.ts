@@ -925,7 +925,7 @@ interface Job {
   readonly outputs?: Record<string, string>;
 }
 
-describe('door-check.sh: production’s signup door is still shut after a deploy (story 20.9, FD-10)', () => {
+describe('door-check.sh: production’s signup door is as declared after a deploy (stories 20.9, 20.10)', () => {
   let cases = 0;
   const doorCheck = (env: Record<string, string>) => {
     cases += 1;
@@ -941,18 +941,21 @@ describe('door-check.sh: production’s signup door is still shut after a deploy
     return { ...result, log: fake.log() };
   };
 
-  it('passes when the database switch is false and GoTrue answers disable_signup true', () => {
-    const result = doorCheck({});
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain('private.signup_settings.open is false');
-    expect(result.stdout).toContain('GoTrue answers disable_signup: true');
-    // GoTrue is asked inside the stack, never through Kong's public origin.
-    expect(result.log).toContain("net.http_get(url := 'http://supabase-auth:9999/settings'");
-    expect(result.log).toContain('from net._http_response where id = 42');
-    expect(result.log).not.toMatch(/PGPASSWORD|password=/);
+  it('declared shut (unset, empty or shut): passes when the database switch is false and GoTrue answers disable_signup true', () => {
+    for (const declared of [{}, { SIGNUP_DOOR: '' }, { SIGNUP_DOOR: 'shut' }]) {
+      const result = doorCheck(declared);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain('the door is declared shut');
+      expect(result.stdout).toContain('private.signup_settings.open is false');
+      expect(result.stdout).toContain('GoTrue answers disable_signup: true');
+      // GoTrue is asked inside the stack, never through Kong's public origin.
+      expect(result.log).toContain("net.http_get(url := 'http://supabase-auth:9999/settings'");
+      expect(result.log).toContain('from net._http_response where id = 42');
+      expect(result.log).not.toMatch(/PGPASSWORD|password=/);
+    }
   });
 
-  it('fails on an open, missing, doubled or unreadable database switch, before asking GoTrue', () => {
+  it('declared shut: fails on an open, missing, doubled or unreadable database switch, before asking GoTrue', () => {
     for (const env of [{ DOOR_OPEN: 'true' }, { DOOR_OPEN: 'none' }, { DOOR_OPEN: 'false,false' }, { DOOR_READ_FAILS: '1' }]) {
       const result = doorCheck(env);
       expect(result.status, JSON.stringify(env)).toBe(1);
@@ -961,10 +964,10 @@ describe('door-check.sh: production’s signup door is still shut after a deploy
     }
   });
 
-  it('fails when GoTrue answers disable_signup false, or no readable answer comes', () => {
+  it('declared shut: fails when GoTrue answers disable_signup false, or no readable answer comes', () => {
     const open = doorCheck({ GOTRUE_ANSWER: '200 false' });
     expect(open.status).toBe(1);
-    expect(open.stderr).toContain('disable_signup: false');
+    expect(open.stderr).toContain('disable_signup: false, the door is declared shut');
     // A definite answer is not asked again.
     expect(open.log.match(/net\.http_get/g)).toHaveLength(1);
     for (const env of [{ GOTRUE_ANSWER: '200 unreadable' }, { GOTRUE_ANSWER: '200 absent' }, { GOTRUE_ANSWER: 'failed' }, { GOTRUE_ANSWER: '502 absent' }, { HTTP_GET_ID: 'ERROR' }]) {
@@ -974,16 +977,71 @@ describe('door-check.sh: production’s signup door is still shut after a deploy
     }
   });
 
-  it('runs in the production deploy only, after the web deploy, over the tailnet with the job’s database password', () => {
+  it('declared open: passes when both switches are open, and with only a warning when the circuit breaker is down', () => {
+    const open = doorCheck({ SIGNUP_DOOR: 'open', DOOR_OPEN: 'true', GOTRUE_ANSWER: '200 false' });
+    expect(open.status, open.stderr).toBe(0);
+    expect(open.stdout).toContain('the door is declared open');
+    expect(open.stdout).toContain('private.signup_settings.open is true');
+    expect(open.stdout).toContain('GoTrue answers disable_signup: false');
+    expect(open.stdout).not.toContain('::warning');
+
+    // §9.15, Closing: `open = false` first, alone, at once.
+    const breaker = doorCheck({ SIGNUP_DOOR: 'open', DOOR_OPEN: 'false', GOTRUE_ANSWER: '200 false' });
+    expect(breaker.status, breaker.stderr).toBe(0);
+    expect(breaker.stdout).toContain('::warning title=Signup door::private.signup_settings.open is false while the door is declared open');
+  });
+
+  it('declared open: fails when GoTrue is still shut, on a missing or doubled switch, or with no readable answer', () => {
+    const shutGoTrue = doorCheck({ SIGNUP_DOOR: 'open', DOOR_OPEN: 'true', GOTRUE_ANSWER: '200 true' });
+    expect(shutGoTrue.status).toBe(1);
+    expect(shutGoTrue.stderr).toContain('disable_signup: true, the door is declared open');
+    for (const env of [{ DOOR_OPEN: 'none' }, { DOOR_OPEN: 'true,true' }, { DOOR_READ_FAILS: '1' }]) {
+      const result = doorCheck({ SIGNUP_DOOR: 'open', GOTRUE_ANSWER: '200 false', ...env });
+      expect(result.status, JSON.stringify(env)).toBe(1);
+      expect(result.stderr, JSON.stringify(env)).toContain('::error title=Signup door::');
+      expect(result.log, JSON.stringify(env)).not.toContain('net.http_get');
+    }
+    const unread = doorCheck({ SIGNUP_DOOR: 'open', DOOR_OPEN: 'true', GOTRUE_ANSWER: 'failed' });
+    expect(unread.status).toBe(1);
+    expect(unread.stderr).toContain("could not read GoTrue's /settings");
+  });
+
+  it('refuses any other declaration before reading anything', () => {
+    for (const declared of ['Open', 'true', 'opened', ' shut']) {
+      const result = doorCheck({ SIGNUP_DOOR: declared });
+      expect(result.status, declared).toBe(1);
+      expect(result.stderr, declared).toContain('SIGNUP_DOOR is neither shut nor open');
+      expect(result.log, declared).not.toContain('psql');
+    }
+  });
+
+  it('runs in the production deploy only, after the web deploy, over the tailnet with the job’s database password and declared state', () => {
     const action = parse(read('.github', 'actions', 'deploy', 'action.yml')) as { runs: { steps: Step[] } };
-    const step = action.runs.steps.find((candidate) => candidate.name === "Production's signup door is shut");
+    const step = action.runs.steps.find((candidate) => candidate.name === "Production's signup door is as declared");
     // Also after an earlier step failed, never after a cancel.
     expect(step?.if).toBe("${{ !cancelled() && inputs.environment == 'production' }}");
     expect(step?.run).toBe(
       'DB_URL="postgresql://postgres@$DB_HOST:$DB_PORT/postgres?sslmode=disable" bash scripts/ci/door-check.sh',
     );
-    expect(step?.env).toMatchObject({ PGPASSWORD: '${{ inputs.db-password }}', PGCONNECT_TIMEOUT: '10' });
+    expect(step?.env).toMatchObject({
+      PGPASSWORD: '${{ inputs.db-password }}',
+      PGCONNECT_TIMEOUT: '10',
+      SIGNUP_DOOR: '${{ inputs.signup-door }}',
+    });
     expect(read('.github', 'workflows', 'pipeline.yml')).toContain('scripts/ci/door-check.sh');
+  });
+
+  it('takes the declared state from the production environment’s SIGNUP_DOOR only, checked before the deploy', () => {
+    const jobs = (parse(read('.github', 'workflows', 'pipeline.yml')) as { jobs: Record<string, Job> }).jobs;
+    const steps = jobs['deploy-production']?.steps ?? [];
+    const check = steps.find((candidate) => candidate.name === 'Check configuration');
+    const deploy = steps.find((candidate) => candidate.name === 'Deploy') as { with?: Record<string, string> } | undefined;
+    expect(check?.env?.['SIGNUP_DOOR']).toBe('${{ vars.SIGNUP_DOOR }}');
+    expect(deploy?.with?.['signup-door']).toBe(check?.env?.['SIGNUP_DOOR']);
+    // Staging's door is not checked by this step; it is handed no declaration.
+    const staging = jobs['deploy-staging']?.steps ?? [];
+    const stagingDeploy = staging.find((candidate) => candidate.name === 'Deploy') as { with?: Record<string, string> } | undefined;
+    expect(stagingDeploy?.with?.['signup-door']).toBeUndefined();
   });
 });
 
@@ -1087,16 +1145,18 @@ describe('the pipeline deploys through Coolify (story 20.6)', () => {
     }
   });
 
-  it('hands require-config the signup switch on production, which refuses it (story 19.1, AD-21)', () => {
+  it('hands require-config the signup switch on production, which no longer refuses it (stories 19.1, 20.10)', () => {
     const step = pipeline.jobs['deploy-production']?.steps?.find((candidate) => candidate.name === 'Check configuration');
     expect(step?.env?.['VITE_SIGNUP_ENABLED']).toBe('${{ vars.VITE_SIGNUP_ENABLED }}');
     expect(step?.run).toContain('--environment production');
-    // The refusal is require-config's own table, not a requirement word, so
-    // the two jobs' requirement lists stay equal (above).
-    expect(read('scripts/ci/require-config.mjs')).toMatch(/production: \['VITE_SIGNUP_ENABLED'\]/);
+    // The refusal was require-config's own table, not a requirement word, so
+    // the two jobs' requirement lists stay equal (above). Story 20.10 (the
+    // founder's go, FD-12) emptied it; closing for good puts it back.
+    const config = read('scripts/ci/require-config.mjs');
+    expect(config).toMatch(/export const REFUSED_BY_ENVIRONMENT = \{\};/);
   });
 
-  it('builds with the signup switch from the checked variable only, and never for production (story 19.2, AD-21)', () => {
+  it('builds with the signup switch from the checked variable only; production only when it is exactly true (stories 19.2, 20.10)', () => {
     const action = read('.github/actions/deploy/action.yml');
     for (const job of ['deploy-staging', 'deploy-production']) {
       const steps = pipeline.jobs[job]?.steps ?? [];
@@ -1111,13 +1171,13 @@ describe('the pipeline deploys through Coolify (story 20.6)', () => {
     // other source names the build variable.
     expect(action.match(/VITE_SIGNUP_ENABLED: /g)).toHaveLength(1);
     expect(action).toContain('VITE_SIGNUP_ENABLED: ${{ inputs.signup-enabled }}');
+    // Story 20.10 lifted production's refusal (DEPLOY.md §9.15, H 6 step 1).
+    expect(action).not.toContain('VITE_SIGNUP_ENABLED is set for production');
+    // 19.2's security review, kept: production builds with the switch forced
+    // off unless it is exactly true, before the build, so no .env file under
+    // apps/web can turn it on.
     expect(action).toMatch(
-      /if \[ "\$ENVIRONMENT" = production \] && \[ -n "\$VITE_SIGNUP_ENABLED" \] && \[ "\$VITE_SIGNUP_ENABLED" != false \]; then\s+echo "::error title=Refused variable::VITE_SIGNUP_ENABLED is set for production \(AD-21\)"\s+exit 1/,
-    );
-    // 19.2's security review: production builds with the switch forced off,
-    // before the build, so no .env file under apps/web can turn it on.
-    expect(action).toMatch(
-      /if \[ "\$ENVIRONMENT" = production \]; then\s+export VITE_SIGNUP_ENABLED=false\s+fi\s+pnpm --filter "@shift\/web\.\.\." build/,
+      /if \[ "\$ENVIRONMENT" = production \] && \[ "\$VITE_SIGNUP_ENABLED" != true \]; then\s+export VITE_SIGNUP_ENABLED=false\s+fi\s+pnpm --filter "@shift\/web\.\.\." build/,
     );
   });
 
@@ -1217,8 +1277,8 @@ describe('the pipeline deploys through Coolify (story 20.6)', () => {
       'supabase migration list (local and remote must agree)',
       'Deploy shift-functions',
       'Deploy shift-web',
-      // Story 20.9: production's door is still shut, after everything.
-      "Production's signup door is shut",
+      // Stories 20.9, 20.10: production's door is as declared, after everything.
+      "Production's signup door is as declared",
       'Log out of GHCR',
       'Summary',
     ];

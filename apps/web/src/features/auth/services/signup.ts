@@ -417,7 +417,8 @@ export function setupSearchOf(search: Record<string, unknown>): { potvrdeno?: tr
  * AD-21's third switch: `VITE_SIGNUP_ENABLED` renders `/registracija`, the
  * *Prijava* link to it and `/zaboravljena-lozinka`. Cosmetic, not a control:
  * the door is GoTrue's environment and `private.signup_settings`.
- * `require-config.mjs` refuses it for production. Exactly `true` opens it.
+ * `require-config.mjs` refused it for production until story 20.10 (the
+ * founder's go, DEPLOY.md §9.15). Exactly `true` opens it.
  */
 export function signupEnabledFrom(value: unknown): boolean {
   return value === 'true';
