@@ -4,14 +4,16 @@ import type { ReactNode } from 'react';
 import { OfflineWriteNote } from '@/components/offline-write-note';
 import { Button } from '@/components/ui/button';
 import { Callout, CalloutBody, CalloutDescription, CalloutTitle } from '@/components/ui/callout';
-import { Buildings, Eye, EyeSlash, Key, Lock, User } from '@/components/ui/icon';
+import { Buildings, Envelope, Eye, EyeSlash, Key, Lock, User } from '@/components/ui/icon';
 import { IconTile } from '@/components/ui/icon-tile';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAction, InputGroupIcon } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
 import { Notice } from '@/components/ui/notice';
+import { RadioGroup, RadioSegment } from '@/components/ui/radio-group';
 import type { SignInScreenState } from '@/features/auth/hooks/use-sign-in';
 import { signInMessageKey } from '@/features/auth/services/sign-in';
+import { MEMBER, PERSONAL } from '@/features/auth/services/sign-in-mode';
 import { t } from '@/lib/i18n';
 import { useWriteGate } from '@/lib/offline/use-write-gate';
 
@@ -44,12 +46,17 @@ import { useWriteGate } from '@/lib/offline/use-write-gate';
  *
  * Sizing: `h-11` is 44 px, the tap-target floor UX-DR40 sets, and every field
  * and button carries it — the inherited shadcn primitives are `h-9`.
+ *
+ * PERSONAL FIRST (story 22.7). Above the form, while signup is offered, a
+ * segmented control (a radio group: one tab stop, the arrow keys move and
+ * choose) picks *Osobni račun*, an e-mail address and a password, or *Član
+ * organizacije*, the three values above. The personal form is the default; an
+ * organization's link opens the member form (`use-sign-in.ts`).
  */
 export function SignInForm({ screen }: { readonly screen: SignInScreenState }): ReactNode {
   const {
-    usernameField,
     passwordField,
-    organizationFirst,
+    personal,
     passwordShown,
     failure,
     pending,
@@ -68,21 +75,199 @@ export function SignInForm({ screen }: { readonly screen: SignInScreenState }): 
   // the page.
 
   return (
-    <form
-      method="post"
-      noValidate
-      onSubmit={(event) => {
-        if (!gate.online) {
-          event.preventDefault();
-          return;
-        }
-        void submit(event);
-      }}
-      className="grid gap-6"
-    >
+    <div className="grid gap-6">
+      {screen.modeOffered ? <ModeControl screen={screen} /> : null}
+      <form
+        method="post"
+        noValidate
+        onSubmit={(event) => {
+          if (!gate.online) {
+            event.preventDefault();
+            return;
+          }
+          void submit(event);
+        }}
+        className="grid gap-6"
+      >
+        {personal ? <EmailValue screen={screen} /> : <MemberValues screen={screen} />}
+        <div className="grid gap-2">
+          <Label htmlFor="password">{t('auth.password')}</Label>
+          {/* THE TOGGLE sits inside the field. Its name stays the same and
+              `aria-pressed` carries the state, the toggle-button pattern, so
+              nothing is re-announced as a different control. Switching the
+              `type` keeps the value: it is the same element. */}
+          <InputGroup className="[&>input]:pr-12">
+            <InputGroupIcon>
+              <Lock />
+            </InputGroupIcon>
+            <Input
+              ref={passwordField}
+              id="password"
+              name="password"
+              type={passwordShown ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              aria-describedby={failure === null ? undefined : 'sign-in-error'}
+              className="h-11"
+            />
+            <InputGroupAction>
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 w-11 p-0"
+                aria-label={t('auth.passwordShow')}
+                aria-pressed={passwordShown}
+                aria-controls="password"
+                onClick={togglePassword}
+              >
+                {/* The state is SEEN as well as announced: a crossed eye while
+                    the password is shown. The name stays the same. */}
+                {passwordShown ? <EyeSlash aria-hidden /> : <Eye aria-hidden />}
+              </Button>
+            </InputGroupAction>
+          </InputGroup>
+        </div>
+        {/* Rendered only once there is something to say. `role="alert"` is
+            what announces it to a screen-reader user on insertion; nothing
+            in the tab order passes through it, and every value points at it
+            so it is also reachable by moving between them. */}
+        {failure === null ? null : (
+          <Notice id="sign-in-error" role="alert">
+            {t(signInMessageKey(failure))}
+          </Notice>
+        )}
+        <OfflineWriteNote gate={gate} signIn />
+        <div className="grid gap-4">
+          {/* `aria-disabled`, NEVER `disabled`, while the exchange is in
+              flight. `disabled` on the button somebody has just pressed takes
+              it out of the tab order and drops keyboard focus to `<body>`
+              mid-flow; marked this way it stays focused and says it is inert,
+              and the hook's in-flight ref is what refuses a second submit.
+              `aria-busy` says why, and the label says it in words. */}
+          <Button
+            className="h-11 w-full aria-disabled:opacity-50"
+            type="submit"
+            aria-disabled={gate.disabled || pending}
+            aria-describedby={gate.describedBy()}
+            aria-busy={pending}
+          >
+            {pending ? t('auth.pending') : t('auth.submit')}
+          </Button>
+          {/* A DISCLOSURE, not a link: these accounts have no self-service
+              reset, so there is nowhere to go. It opens the fact in place,
+              below the button. The panel is always in the tree and only
+              `hidden` while closed, so `aria-controls` never names an absent
+              id. */}
+          <Button
+            type="button"
+            variant="link"
+            className="h-11 justify-self-start px-0"
+            aria-expanded={forgotOpen}
+            aria-controls="forgot-password"
+            onClick={toggleForgot}
+          >
+            {t('auth.forgot.trigger')}
+          </Button>
+          {/* STORY 19.2 (UX-DR64), split by story 22.7: the panel answers for
+              the form on screen. The personal form's path is the e-mail link;
+              the member form's is today's text, unchanged: the administrator
+              sets a new password. */}
+          <Callout id="forgot-password" hidden={!forgotOpen}>
+            {/* ONE child, stacked, so the panel's row layout never sets the
+                text beside the link. */}
+            <div className="grid min-w-0 flex-1 gap-4">
+              {/* The e-mail path: the personal form's, and the member form's
+                  too while its entry is an address (UX-DR62). */}
+              {personal || (screen.signupOffered && screen.emailEntry) ? (
+                <div className="grid gap-2">
+                  <p className="text-sm text-muted-foreground">{t('signup.forgot.emailBody')}</p>
+                  <Button asChild variant="outline" className="h-11 w-full">
+                    <Link to="/zaboravljena-lozinka">{t('signup.forgot.emailLink')}</Link>
+                  </Button>
+                </div>
+              ) : null}
+              {personal ? null : (
+                <CalloutBody>
+                  <IconTile variant="primary">
+                    <Key />
+                  </IconTile>
+                  <div className="min-w-0">
+                    <CalloutTitle>{t('auth.forgot.heading')}</CalloutTitle>
+                    <CalloutDescription>{t('auth.forgot.body')}</CalloutDescription>
+                  </div>
+                </CalloutBody>
+              )}
+            </div>
+          </Callout>
+          {/* UX-DR62: only on bare `/prijava`, so a member who followed their
+              organization's link is never offered a new account; since story
+              22.7 only under the personal form. The link is a 44 px target
+              like every control (CI of 19.2). */}
+          {screen.registerOffered ? (
+            <p className="flex flex-wrap items-center gap-x-1 text-sm">
+              <span>{t('signup.signIn.register')}</span>
+              <Link to="/registracija" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
+                {t('signup.signIn.registerLink')}
+              </Link>
+            </p>
+          ) : null}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/**
+ * STORY 22.7: the personal form's identity, its one address field. A component
+ * of its own, as the organization's is, so each form is a plain return.
+ */
+function EmailValue({ screen }: { readonly screen: SignInScreenState }): ReactNode {
+  const { emailField, focusOnMount, failure } = screen;
+
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="email">{t('auth.email')}</Label>
+      {/* STORY 22.7: the personal form's one identity field, an address.
+          `autoComplete="username"` because it is the account's sign-in
+          name to a credential manager; `type="email"` for the keyboard. */}
+      <InputGroup>
+        <InputGroupIcon>
+          <Envelope />
+        </InputGroupIcon>
+        <Input
+          ref={emailField}
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          required
+          // eslint-disable-next-line jsx-a11y-x/no-autofocus -- the screen is this one form; focus opens on its first field, never after the segment moved (use-sign-in.ts).
+          autoFocus={focusOnMount}
+          defaultValue={screen.entryDefault}
+          aria-describedby={failure === null ? undefined : 'sign-in-error'}
+          className="h-11"
+        />
+      </InputGroup>
+    </div>
+  );
+}
+
+/**
+ * The member form's identity (story 7.7): the organization, then the username.
+ */
+function MemberValues({ screen }: { readonly screen: SignInScreenState }): ReactNode {
+  const { usernameField, focusOnMount, organizationFirst, failure } = screen;
+
+  return (
+    <>
       <OrganizationValue screen={screen} />
       <div className="grid gap-2">
-        <Label htmlFor="username">{t('auth.username')}</Label>
+        {/* STORY 22.7: beside the personal form the member form names only
+            the username; with no segment it still takes an address too. */}
+        <Label htmlFor="username">{screen.modeOffered ? t('auth.usernameOnly') : t('auth.username')}</Label>
         {/* A username is admin-issued and never an email, so none of the
             three text conveniences a phone keyboard applies by default
             are wanted: a capitalized first letter, an autocorrected
@@ -102,7 +287,7 @@ export function SignInForm({ screen }: { readonly screen: SignInScreenState }): 
             autoCorrect="off"
             spellCheck={false}
             required
-            autoFocus={!organizationFirst}
+            autoFocus={focusOnMount && !organizationFirst}
             defaultValue={screen.entryDefault}
             onInput={screen.usernameInput}
             aria-describedby={failure === null ? undefined : 'sign-in-error'}
@@ -110,125 +295,27 @@ export function SignInForm({ screen }: { readonly screen: SignInScreenState }): 
           />
         </InputGroup>
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor="password">{t('auth.password')}</Label>
-        {/* THE TOGGLE sits inside the field. Its name stays the same and
-            `aria-pressed` carries the state, the toggle-button pattern, so
-            nothing is re-announced as a different control. Switching the
-            `type` keeps the value: it is the same element. */}
-        <InputGroup className="[&>input]:pr-12">
-          <InputGroupIcon>
-            <Lock />
-          </InputGroupIcon>
-          <Input
-            ref={passwordField}
-            id="password"
-            name="password"
-            type={passwordShown ? 'text' : 'password'}
-            autoComplete="current-password"
-            required
-            aria-describedby={failure === null ? undefined : 'sign-in-error'}
-            className="h-11"
-          />
-          <InputGroupAction>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11 w-11 p-0"
-              aria-label={t('auth.passwordShow')}
-              aria-pressed={passwordShown}
-              aria-controls="password"
-              onClick={togglePassword}
-            >
-              {/* The state is SEEN as well as announced: a crossed eye while
-                  the password is shown. The name stays the same. */}
-              {passwordShown ? <EyeSlash aria-hidden /> : <Eye aria-hidden />}
-            </Button>
-          </InputGroupAction>
-        </InputGroup>
-      </div>
-      {/* Rendered only once there is something to say. `role="alert"` is
-          what announces it to a screen-reader user on insertion; nothing
-          in the tab order passes through it, and every value points at it
-          so it is also reachable by moving between them. */}
-      {failure === null ? null : (
-        <Notice id="sign-in-error" role="alert">
-          {t(signInMessageKey(failure))}
-        </Notice>
-      )}
-      <OfflineWriteNote gate={gate} signIn />
-      <div className="grid gap-4">
-        {/* `aria-disabled`, NEVER `disabled`, while the exchange is in
-            flight. `disabled` on the button somebody has just pressed takes
-            it out of the tab order and drops keyboard focus to `<body>`
-            mid-flow; marked this way it stays focused and says it is inert,
-            and the hook's in-flight ref is what refuses a second submit.
-            `aria-busy` says why, and the label says it in words. */}
-        <Button
-          className="h-11 w-full aria-disabled:opacity-50"
-          type="submit"
-          aria-disabled={gate.disabled || pending}
-          aria-describedby={gate.describedBy()}
-          aria-busy={pending}
-        >
-          {pending ? t('auth.pending') : t('auth.submit')}
-        </Button>
-        {/* A DISCLOSURE, not a link: these accounts have no self-service
-            reset, so there is nowhere to go. It opens the fact in place,
-            below the button. The panel is always in the tree and only
-            `hidden` while closed, so `aria-controls` never names an absent
-            id. */}
-        <Button
-          type="button"
-          variant="link"
-          className="h-11 justify-self-start px-0"
-          aria-expanded={forgotOpen}
-          aria-controls="forgot-password"
-          onClick={toggleForgot}
-        >
-          {t('auth.forgot.trigger')}
-        </Button>
-        {/* STORY 19.2 (UX-DR64): with AD-21's SPA switch open the panel has
-            both paths, the email one first; a username identity's text is
-            today's, unchanged. */}
-        <Callout id="forgot-password" hidden={!forgotOpen}>
-          {/* ONE child, stacked, so the panel's row layout never sets the
-              two paths side by side. */}
-          <div className="grid min-w-0 flex-1 gap-4">
-            {screen.signupOffered ? (
-              <div className="grid gap-2">
-                <p className="text-sm font-medium">{t('signup.forgot.emailHeading')}</p>
-                <p className="text-sm text-muted-foreground">{t('signup.forgot.emailBody')}</p>
-                <Button asChild variant="outline" className="h-11 w-full">
-                  <Link to="/zaboravljena-lozinka">{t('signup.forgot.emailLink')}</Link>
-                </Button>
-                <p className="mt-2 text-sm font-medium">{t('signup.forgot.usernameHeading')}</p>
-              </div>
-            ) : null}
-            <CalloutBody>
-              <IconTile variant="primary">
-                <Key />
-              </IconTile>
-              <div className="min-w-0">
-                <CalloutTitle>{t('auth.forgot.heading')}</CalloutTitle>
-                <CalloutDescription>{t('auth.forgot.body')}</CalloutDescription>
-              </div>
-            </CalloutBody>
-          </div>
-        </Callout>
-        {/* UX-DR62: only on bare `/prijava`, so a member who followed their
-            organization's link is never offered a new organization. The
-            link is a 44 px target like every control (CI of 19.2). */}
-        {screen.registerOffered ? (
-          <p className="flex flex-wrap items-center gap-x-1 text-sm">
-            <span>{t('signup.signIn.register')}</span>
-            <Link to="/registracija" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
-              {t('signup.signIn.registerLink')}
-            </Link>
-          </p>
-        ) : null}
-      </div>
-    </form>
+    </>
+  );
+}
+
+/**
+ * STORY 22.7: *Osobni račun* | *Član organizacije*. A radio group (Radix): one
+ * tab stop, the arrow keys move between the two and choose, Space chooses; its
+ * name says what is chosen. Changing it swaps the form below and remembers the
+ * choice on this device; focus stays on the segment.
+ */
+function ModeControl({ screen }: { readonly screen: SignInScreenState }): ReactNode {
+  return (
+    <RadioGroup
+      value={screen.mode}
+      onValueChange={screen.chooseMode}
+      aria-label={t('auth.mode.label')}
+      className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted p-1"
+    >
+      <RadioSegment value={PERSONAL}>{t('auth.mode.personal')}</RadioSegment>
+      <RadioSegment value={MEMBER}>{t('auth.mode.member')}</RadioSegment>
+    </RadioGroup>
   );
 }
 
@@ -293,7 +380,7 @@ function OrganizationValue({ screen }: { readonly screen: SignInScreenState }): 
             placeholder={t('auth.organization.placeholder')}
             onInput={organizationInput}
             // eslint-disable-next-line jsx-a11y-x/no-autofocus -- the screen is this one form; focus opens on its first empty field (use-sign-in.ts).
-            autoFocus={organizationFirst}
+            autoFocus={screen.focusOnMount && organizationFirst}
             aria-describedby={
               failure === null ? 'organization-hint' : 'sign-in-error organization-hint'
             }

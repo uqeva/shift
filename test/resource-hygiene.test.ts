@@ -343,6 +343,14 @@ const SANCTIONED_PLURAL_KEYS = [
 const SANCTIONED_SCREEN_KEYS = [
   'auth.heading',
   'auth.username',
+  // STORY 22.7: personal first. The member form's username label beside the
+  // segment, the personal form's address label, and the segmented control's
+  // name and its two segments.
+  'auth.usernameOnly',
+  'auth.email',
+  'auth.mode.label',
+  'auth.mode.personal',
+  'auth.mode.member',
   'auth.password',
   'auth.submit',
   // STORY 7.7: the button's label while signing in, the password toggle's name,
@@ -3665,10 +3673,8 @@ const SANCTIONED_SCREEN_KEYS = [
   'signup.unconfirmed.pending',
   'signup.unconfirmed.note',
   'signup.unconfirmed.back',
-  'signup.forgot.emailHeading',
   'signup.forgot.emailBody',
   'signup.forgot.emailLink',
-  'signup.forgot.usernameHeading',
   'signup.recover.heading',
   'signup.recover.lede',
   'signup.recover.submit',

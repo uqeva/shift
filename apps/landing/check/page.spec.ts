@@ -144,20 +144,24 @@ for (const width of WIDTHS) {
       await expect(page.locator('.footer-nav a[href="/uvjeti-koristenja"]')).toHaveText('Uvjeti korištenja');
       await expect(page.locator('.footer-nav a[href="/privatnost"]')).toHaveText('Privatnost');
       await expect(page.locator('.site-footer .provider')).not.toBeEmpty();
-      // Story 22.5: with signup open, the two doors and the free line; closed, the page as it was.
-      const free = page.getByRole('link', { name: 'Besplatno za sebe' });
+      // Story 22.7: Za tvrtke: javi se is in the DVD and companies section, in both builds.
+      await expect(page.getByRole('link', { name: 'Za tvrtke: javi se' })).toHaveAttribute('href', '#kontakt');
+      // Story 22.5, 22.7: with signup open, Počni besplatno in the header and the hero, Prijava a
+      // text link beside each, and the free line; closed, the header and the hero as they were.
+      const free = page.getByRole('link', { name: 'Počni besplatno' });
       // CI says which build this is (LANDING_EXPECT_SIGNUP), so a lost door fails rather than reads as closed.
       const expectSignup = process.env['LANDING_EXPECT_SIGNUP'];
       if (expectSignup === '0' || expectSignup === '1') expect((await free.count()) > 0, 'the doors').toBe(expectSignup === '1');
       if ((await free.count()) > 0) {
         await expect(free.first()).toBeVisible();
-        await expect(page.getByRole('link', { name: 'Za tvrtke: javi se' })).toHaveAttribute('href', '#kontakt');
+        await expect(free).toHaveCount(2);
+        await expect(page.locator('a.text-link', { hasText: 'Prijava' })).toHaveCount(2);
         await expect(page.locator('.free-line')).toBeVisible();
         await expect(page.getByRole('link', { name: 'Javi se', exact: true })).toHaveCount(0);
       } else {
         await expect(page.getByRole('link', { name: 'Javi se', exact: true }).first()).toBeVisible();
         await expect(page.locator('.free-line')).toHaveCount(0);
-        await expect(page.getByRole('link', { name: 'Za tvrtke: javi se' })).toHaveCount(0);
+        await expect(page.locator('a.text-link')).toHaveCount(0);
       }
 
       // The theme the OS asked for is the one drawn.

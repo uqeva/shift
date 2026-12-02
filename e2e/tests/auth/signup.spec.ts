@@ -28,8 +28,10 @@ test('bare Prijava offers signing up for yourself, and an organization’s own l
   await expect(loginPage.registerLink).toHaveCount(0);
 });
 
-test('an address in the entry dims the organization and signs in by email alone', async ({ loginPage }) => {
+test('an address in the member form dims the organization and signs in by email alone', async ({ loginPage }) => {
   await loginPage.goto();
+  // Story 22.7: the member form still takes an address, behind its segment.
+  await loginPage.chooseMemberForm();
   await expect(loginPage.organizationInput).toHaveAttribute('placeholder', hr.auth.organization.placeholder);
 
   await loginPage.usernameInput.fill('ana@example.com');
@@ -41,12 +43,13 @@ test('an address in the entry dims the organization and signs in by email alone'
   await expect(loginPage.alert).toHaveText(hr.signup.signIn.error);
 });
 
-test('Zaboravljena lozinka? offers the email path first and keeps the administrator’s text', async ({ page, loginPage }) => {
+test('Zaboravljena lozinka? on the personal form offers the email path, and not the administrator’s text', async ({ page, loginPage }) => {
   await loginPage.goto();
   await loginPage.forgotButton.click();
 
-  await expect(loginPage.forgotPanel).toContainText(hr.signup.forgot.emailHeading);
-  await expect(loginPage.forgotPanel).toContainText(hr.auth.forgot.body);
+  // Story 22.7: the panel answers for the form on screen.
+  await expect(loginPage.forgotPanel).toContainText(hr.signup.forgot.emailBody);
+  await expect(loginPage.forgotPanel).not.toContainText(hr.auth.forgot.body);
   await loginPage.recoverByEmailLink.click();
   await expect(page).toHaveURL('/zaboravljena-lozinka');
   await expect(loginPage.heading(hr.signup.recover.heading)).toBeVisible();
@@ -416,7 +419,8 @@ test('an unconfirmed sign-in is offered a new link, which lands on the neutral s
     await expect(loginPage.heading(hr.signup.sent.heading)).toBeVisible();
 
     await loginPage.goto();
-    await loginPage.usernameInput.fill(address);
+    // Story 22.7: the personal form, the default on a new device.
+    await loginPage.emailInput.fill(address);
     await loginPage.passwordInput.fill(signupPassword);
     await loginPage.submitButton.click();
     await expect(loginPage.heading(hr.signup.unconfirmed.heading)).toBeVisible();

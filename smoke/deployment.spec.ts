@@ -42,7 +42,9 @@ test('renders the sign-in screen, and the build carries a usable Supabase enviro
   await page.goto('/');
   await expect(page).toHaveURL('/prijava');
   await expect(page.getByRole('heading', { level: 1, name: hr.auth.heading })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: hr.auth.organization.label, exact: true })).toBeVisible();
+  // Story 22.7: the form on a new device is *Osobni račun* where signup is
+  // open and the member form where it is not; the password is in both.
+  await expect(page.getByLabel(hr.auth.password, { exact: true })).toBeVisible();
 
   expect(messages.filter((line) => line.includes('SUPABASE_ENVIRONMENT_MISSING'))).toEqual([]);
 });

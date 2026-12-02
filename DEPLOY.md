@@ -4186,7 +4186,7 @@ unchanged.
 | --- | --- | --- |
 | `LANDING_APP_URL` | `https://app.<domain>` (staging: `https://staging.<domain>`) | the *Prijava* link |
 | `LANDING_CONTACT_EMAIL` | `info@<domain>` (the founder's decision of 2026-11-25; delivered by Cloudflare Email Routing) | *Javi se*: shown as text and as a `mailto:` link |
-| `LANDING_SIGNUP_URL` | unset | the two doors (story 22.5: *Besplatno za sebe* to it, *Za tvrtke: javi se* to the contact section) and the line on what a free personal account gives are drawn only when it is set; unset, the page shows *Javi se* as before. Set it only once production signup opens (D-S5) |
+| `LANDING_SIGNUP_URL` | unset | the signup door (story 22.7: an ink *Počni besplatno* to it in the header and the hero, with *Prijava* a quiet text link beside it) and the line on what a free personal account gives are drawn only when it is set; unset, the header and the hero show *Prijava* and *Javi se* as before. *Za tvrtke: javi se* (to the contact section) is in the DVD and companies section in both builds. Set it only once production signup opens (D-S5) |
 | `LANDING_CANONICAL_URL` | `https://<domain>` (staging: the staging page's own hostname) | story 21.28: the page's own public origin. The canonical link, the Open Graph and Twitter URLs, the JSON-LD, `robots.txt`, `sitemap.xml` and the image's `www.` redirect all use it. A bare origin (no path, query or fragment) whose host does not start with `www.` |
 | `LANDING_TERMS_FILE` | a path to the founder's terms of use, Croatian Markdown, kept OUTSIDE the repository (absolute, or relative to where `pnpm` is run) | story 22.5: rendered at build into `/uvjeti-koristenja`. It names the provider, so it is never committed. A plain build without it uses the committed placeholder `apps/landing/legal/uvjeti-koristenja.placeholder.md` |
 | `LANDING_PRIVACY_FILE` | a path to the founder's privacy notice, the same way | story 22.5: rendered into `/privatnost`; placeholder `apps/landing/legal/privatnost.placeholder.md` |
@@ -4534,7 +4534,7 @@ values; the database's are 0066's defaults.
    Re-run the last production deploy job, or wait for the next one: its door
    check must pass with *the door is declared open*.
 6. **Then the landing's door:** rebuild the landing with `LANDING_SIGNUP_URL`
-   (*Besplatno za sebe*, §9.14) and deploy it.
+   (*Počni besplatno*, §9.14) and deploy it.
 7. **Install the daily signup report** on production's host (§9.17), if it
    is not already running.
 

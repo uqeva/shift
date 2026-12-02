@@ -354,6 +354,22 @@ main:focus {
   background-color: var(--muted);
 }
 
+/* Story 22.7: Prijava beside the primary door while signup is open, a quiet
+ * text link and still a 44 px target. */
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.text-link:hover {
+  color: var(--primary);
+}
+
 /* ---------------------------------------------------------------- layout */
 
 main {
@@ -383,12 +399,13 @@ main {
   text-transform: uppercase;
 }
 
-.nowrap {
-  white-space: nowrap;
-}
-
 .lede {
   font-size: 1.125rem;
+}
+
+/* Story 22.7: the DVD and companies section's one line under its heading. */
+.section-lede {
+  max-width: 44rem;
 }
 
 .actions {

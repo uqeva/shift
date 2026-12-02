@@ -715,14 +715,15 @@ describe('all three sign-in fields carry an accessible name', () => {
   // SOURCE STRUCTURE B7: every claim here is read off the sign-in FORM, the
   // one part that renders the fields, their labels and what they describe.
   // STORY 7.7: three fields — the organization joined the username and the
-  // password — so three labels.
+  // password — so three labels. FOUR SINCE STORY 22.7: the personal form's
+  // address, drawn in place of the organization and the username.
   it('gives every input a label bound by htmlFor', () => {
     const screen = source(SIGN_IN_FORM);
     const targets = labelTargets(screen);
     const inputs = inputElements(screen);
 
-    expect(inputs).toHaveLength(3);
-    expect(targets).toHaveLength(3);
+    expect(inputs).toHaveLength(4);
+    expect(targets).toHaveLength(4);
     for (const input of inputs) {
       const id = attributeOf(input, 'id');
 
@@ -866,7 +867,8 @@ describe('all three sign-in fields carry an accessible name', () => {
       (input) => attributeOf(input, 'id') !== 'organization',
     );
 
-    expect(credentials, 'the credential fields were not found').toHaveLength(2);
+    // THREE SINCE STORY 22.7: the personal form's address, the username, the password.
+    expect(credentials, 'the credential fields were not found').toHaveLength(3);
     for (const input of credentials) {
       const declared = attributeOf(input, 'autoComplete');
 
@@ -1373,7 +1375,7 @@ describe('the screen reaches the authentication seam rather than faking one', ()
     // SOURCE STRUCTURE B7: in the form, the part that renders the fields.
     const screen = source(SIGN_IN_FORM);
 
-    expect(inputElements(screen), 'the form renders no field to read').toHaveLength(3);
+    expect(inputElements(screen), 'the form renders no field to read').toHaveLength(4); // four since story 22.7: the personal form's address
     for (const input of inputElements(screen)) {
       expect(attributeOf(input, 'value'), 'a credential field is controlled').toBeNull();
       expect(input, 'a credential field is controlled').not.toContain('value={');
@@ -1594,7 +1596,7 @@ describe('the screen reaches the authentication seam rather than faking one', ()
     // when they had not entered any. UX-DR34 names the problem instead.
     // STORY 7.7: the organization field too.
     // SOURCE STRUCTURE B7: in the form, the part that renders the fields.
-    expect(inputElements(source(SIGN_IN_FORM)), 'the form renders no field to read').toHaveLength(3);
+    expect(inputElements(source(SIGN_IN_FORM)), 'the form renders no field to read').toHaveLength(4); // four since story 22.7: the personal form's address
     for (const input of inputElements(source(SIGN_IN_FORM))) {
       expect(input, `a sign-in field is not required: ${input}`).toContain('required');
     }

@@ -7,6 +7,7 @@ import {
   SIGN_IN_UNAVAILABLE,
   SIGN_IN_UNCONFIRMED,
   signIn,
+  signInByEmail,
   signInMessageKey,
   type AuthFailure,
   type PasswordAuth,
@@ -419,5 +420,50 @@ describe('an email sign-in (story 19.2, AD-12, UX-DR62)', () => {
     expect(
       await signIn(recording({ session: null, error: null }).auth, { username: 'ana@example.com', password: PASSWORD, slug: '' }),
     ).toEqual({ ok: false, code: SIGN_IN_EMAIL_REFUSED });
+  });
+});
+
+describe("the Osobni račun form's exchange (story 22.7)", () => {
+  const PASSWORD = 'p'.repeat(12);
+
+  function recording(answer: { session: Session | null; error: AuthFailure | null }) {
+    const calls: { email: string; password: string }[] = [];
+    const auth: PasswordAuth = {
+      signInWithPassword: (credentials) => {
+        calls.push(credentials);
+        return Promise.resolve({ data: { session: answer.session }, error: answer.error });
+      },
+    };
+    return { auth, calls };
+  }
+
+  it('signs in on the address as typed, trimmed, exactly as the email path of signIn does', async () => {
+    const { auth, calls } = recording({ session: SESSION, error: null });
+
+    expect(await signInByEmail(auth, ' Ana@Example.com ', PASSWORD)).toEqual({ ok: true, session: SESSION });
+    expect(calls).toEqual([{ email: 'Ana@Example.com', password: PASSWORD }]);
+  });
+
+  it("refuses a username typed into the personal form with the email refusal, never the organization's, and no request", async () => {
+    const { auth, calls } = recording({ session: SESSION, error: null });
+
+    expect(await signInByEmail(auth, 'ivan.maric', PASSWORD)).toEqual({ ok: false, code: SIGN_IN_EMAIL_REFUSED });
+    expect(await signInByEmail(auth, 'ana@example.com', '')).toEqual({ ok: false, code: SIGN_IN_EMAIL_REFUSED });
+    expect(calls).toEqual([]);
+  });
+
+  it('answers a refusal, an unconfirmed address and the transport as the email path does', async () => {
+    expect(await signInByEmail(recording({ session: null, error: WRONG_PASSWORD }).auth, 'ana@example.com', PASSWORD)).toEqual({
+      ok: false,
+      code: SIGN_IN_EMAIL_REFUSED,
+    });
+    expect(
+      await signInByEmail(
+        recording({ session: null, error: { name: 'AuthApiError', status: 400, code: 'email_not_confirmed' } }).auth,
+        'ana@example.com',
+        PASSWORD,
+      ),
+    ).toEqual({ ok: false, code: SIGN_IN_UNCONFIRMED });
+    expect(await signInByEmail(throwing(), 'ana@example.com', PASSWORD)).toEqual({ ok: false, code: SIGN_IN_UNAVAILABLE });
   });
 });

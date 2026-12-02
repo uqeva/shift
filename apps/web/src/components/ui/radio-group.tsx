@@ -79,4 +79,26 @@ const RadioRow = React.forwardRef<
 ))
 RadioRow.displayName = "RadioRow"
 
-export { RadioGroup, RadioCard, RadioRow }
+// `RadioSegment` (story 22.7) is one half of a segmented control: the sign-in
+// screen's *Osobni račun* | *Član organizacije*. The group draws the track
+// (`bg-muted`, a hairline); the chosen segment is lifted onto the card fill
+// with the card's words and a shadow, the other stays muted. No dot: the two
+// words ARE the choice. 44 px tall, focus ring on the segment itself.
+const RadioSegment = React.forwardRef<
+  React.ElementRef<typeof RadioGroupPrimitive.Item>,
+  React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Item>
+>(({ className, children, ...props }, ref) => (
+  <RadioGroupPrimitive.Item
+    ref={ref}
+    className={cn(
+      "flex min-h-11 min-w-0 items-center justify-center rounded-md px-3 py-2 text-center text-sm font-medium text-muted-foreground transition-[background-color,color,box-shadow] motion-reduce:transition-none hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[state=checked]:bg-card data-[state=checked]:text-card-foreground data-[state=checked]:shadow-sm",
+      className
+    )}
+    {...props}
+  >
+    <span className="min-w-0 break-words">{children}</span>
+  </RadioGroupPrimitive.Item>
+))
+RadioSegment.displayName = "RadioSegment"
+
+export { RadioGroup, RadioCard, RadioRow, RadioSegment }

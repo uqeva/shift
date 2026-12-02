@@ -184,24 +184,29 @@ describe('the built page holds AD-28 static checks', () => {
     });
   }
 
-  it('says what Smjenko is and does, who it is for, how the pilot works, and how to ask', () => {
+  it('says what Smjenko is and does, for one person first, then for DVD-ovi and companies, how the pilot works, and how to ask (story 22.7)', () => {
     const page = markup(plain.html);
-    expect(page).toMatch(/<h1 id="naslov">Raspored smjena za <span class="nowrap">DVD-ove<\/span>, zaštitarske tvrtke i svaki posao u&nbsp;smjenama<\/h1>/);
+    expect(page).toContain('<h1 id="naslov">Besplatni kalendar smjena i turnusa za svakoga tko radi u&nbsp;smjenama</h1>');
     for (const heading of [
-      'Turnus i ručni raspored',
-      'Zamjene',
-      'Godišnji odmor',
-      'Sati i izvoz',
+      'Što dobivaš',
+      'Turnus kalendar',
+      'Pojedinačni dani',
       'Kalendar na mobitelu',
       'Podsjetnici',
+      'Sati i evidencija smjena',
+      'Godišnji odmor',
       'Blagdani',
-      'Za koga je',
-      'Kako ide pilot',
+      'Za DVD-ove i tvrtke',
+      'Kako ide pilot za organizacije',
       'Javi se',
     ]) {
       expect(page, heading).toMatch(new RegExp(`<h[23][^>]*>${heading}</h[23]>`));
     }
     expect(page).toContain('<em>kao na papiru</em>');
+    // The personal features come before the DVD and companies section, which keeps the contact door.
+    expect(page.indexOf('id="mogucnosti"')).toBeLessThan(page.indexOf('id="za-tvrtke"'));
+    expect(page.indexOf('id="za-tvrtke"')).toBeLessThan(page.indexOf('id="kontakt"'));
+    expect(page).toContain('<a class="button button-card" href="#kontakt">Za tvrtke: javi se</a>');
     expect(page).toContain(`<title>${PAGE_TITLE}</title>`);
     // Javi se: the address as selectable text, and a mailto: link.
     expect(page).toContain('<p class="email">kontakt@example.invalid</p>');
@@ -209,11 +214,12 @@ describe('the built page holds AD-28 static checks', () => {
     expect(page).toMatch(/<footer class="site-footer">[\s\S]*Bez kolačića i praćenja\.[\s\S]*kolačiće[\s\S]*<\/footer>/);
   });
 
-  it('names the search intent in a short Croatian title and description (story 21.28)', () => {
+  it('names the search intent in a short Croatian title and description, individuals first (stories 21.28, 22.7)', () => {
+    expect(PAGE_TITLE).toBe('Besplatni kalendar smjena i turnusa · Smjenko');
     expect(PAGE_TITLE.length).toBeLessThanOrEqual(65);
     expect(PAGE_DESCRIPTION.length).toBeLessThanOrEqual(160);
     const both = `${PAGE_TITLE} ${PAGE_DESCRIPTION}`.toLowerCase();
-    for (const words of ['raspored smjena', 'turnus', 'evidencija smjena', 'dvd', 'vatrogas', 'zaštitar', 'aplikacija za raspored smjena']) {
+    for (const words of ['besplatn', 'turnus kalendar', 'raspored smjena', 'kalendar smjena', 'turnus', 'u smjenama']) {
       expect(both, words).toContain(words);
     }
     const page = markup(plain.html);
@@ -221,7 +227,8 @@ describe('the built page holds AD-28 static checks', () => {
     expect(page.match(/<meta name="description"/g)).toHaveLength(1);
     // The copy carries the words too, not only the head.
     expect(page).toContain('vatrogasaca');
-    expect(page).toContain('Evidencija smjena');
+    expect(page).toContain('evidencija smjena');
+    expect(page).toContain('kalendar smjena');
   });
 
   it('every link says where it goes: no empty or generic link text', () => {
@@ -244,36 +251,43 @@ describe('the built page holds AD-28 static checks', () => {
 
 // ------------------------------------------------------------- the signup gate
 
-describe('the two doors are drawn only when LANDING_SIGNUP_URL is set (D-S5; story 22.5, UX-DR89)', () => {
-  const FREE_LINE = /<p class="free-line">\s*Osobni račun je besplatan, za jednu osobu: upišete svoj turnus/;
+describe('the signup door is drawn only when LANDING_SIGNUP_URL is set (D-S5; stories 22.5, 22.7, UX-DR89)', () => {
+  const FREE_LINE = /<p class="free-line">\s*Osobni račun je besplatan, za jednu osobu: upišeš svoj turnus/;
 
-  it('are absent by default, in a plain and in a production build: the page as it was', () => {
+  it('is absent by default, in a plain and in a production build: the header and the hero as they were', () => {
     for (const html of [plain.html, build(PRODUCTION, true).html]) {
       const page = markup(html);
-      expect(page).not.toContain('Besplatno za sebe');
-      expect(page).not.toContain('Za tvrtke: javi se');
+      expect(page).not.toContain('Počni besplatno');
+      expect(page).not.toContain('class="text-link"');
       expect(page).not.toMatch(FREE_LINE);
       expect(page).not.toContain('Registriraj se');
-      // Today's *Javi se*, in the header and the hero, and *Prijava* beside it.
+      // Today's *Javi se*, in the header and the hero, *Prijava* beside it in both.
       expect(page.split('<a class="button button-ink" href="#kontakt">Javi se</a>').length - 1).toBe(2);
+      expect(page).toMatch(/<a class="button button-quiet" href="https:\/\/app\.example[^"]*">Prijava<\/a>/);
       expect(page).toContain('<a class="button button-card" href="https://app.example');
     }
   });
 
-  it('with signup open: Besplatno za sebe to it, Za tvrtke: javi se to the contact section, and the free line', () => {
+  it('with signup open: Počni besplatno is the primary door in the header and the hero, Prijava a quiet text link beside it, and the free line', () => {
     const open = build({ LANDING_SIGNUP_URL: 'https://app.example.com/registracija' });
     const page = markup(open.html);
-    const door = '<a class="button button-ink" href="https://app.example.com/registracija">Besplatno za sebe</a>';
+    const door = '<a class="button button-ink" href="https://app.example.com/registracija">Počni besplatno</a>';
     expect(page.split(door).length - 1, 'the header and the hero').toBe(2);
+    expect(page.split('<a class="text-link" href="https://app.example.invalid/">Prijava</a>').length - 1, 'beside each door').toBe(2);
+    expect(page).not.toContain('button-quiet');
+    // The header: Prijava, then the door. The hero: the door, then Prijava.
+    const header = /<nav class="nav"[\s\S]*?<\/nav>/.exec(page)?.[0] ?? '';
+    expect(header.indexOf('text-link')).toBeLessThan(header.indexOf(door));
     expect(page).toContain('<a class="button button-card" href="#kontakt">Za tvrtke: javi se</a>');
     expect(page).not.toContain('>Javi se</a>');
     expect(page).not.toContain('Registriraj se');
+    expect(page).not.toContain('Besplatno za sebe');
     // What a personal account does, that it is free for one person, and that organizations are set up with us.
     const free = /<p class="free-line">([\s\S]*?)<\/p>/.exec(page)?.[1]?.replace(/\s+/g, ' ') ?? '';
     for (const words of ['besplatan', 'za jednu osobu', 'svoj turnus', 'u kalendaru', 'na mobitelu', 'kalendar telefona', 'podsjetnike', 'svoje sate', 'Tvrtke i organizacije postavljamo zajedno s vama']) {
       expect(free, words).toContain(words);
     }
-    for (const other of [open.notFound, open.terms, open.privacy]) expect(other).not.toContain('Besplatno za sebe');
+    for (const other of [open.notFound, open.terms, open.privacy]) expect(other).not.toContain('Počni besplatno');
   });
 });
 
@@ -1085,7 +1099,7 @@ describe("CI's landing-image job", () => {
     // Story 21.28: the second pass is also the indexable page.
     expect(runs).toContain('LANDING_SIGNUP_URL=https://app.example.invalid/registracija LANDING_INDEXABLE=1 pnpm --filter @shift/landing build');
     // Story 22.5: the open build draws the doors; no legal input is set here (the placeholders build).
-    expect(runs).toContain("grep -q 'Besplatno za sebe' apps/landing/dist/index.html");
+    expect(runs).toContain("grep -q 'Počni besplatno' apps/landing/dist/index.html");
     expect(runs).toContain('LANDING_EXPECT_SIGNUP=0 check "shift-landing:ci-$GITHUB_SHA" 8088 shift-landing-check');
     expect(runs).toContain('LANDING_EXPECT_SIGNUP=1 check "shift-landing:ci-signup-$GITHUB_SHA" 8089 shift-landing-check-signup');
     expect(runs).not.toMatch(/LANDING_(TERMS_FILE|PRIVACY_FILE|PROVIDER_LINE)=/);

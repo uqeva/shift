@@ -4455,3 +4455,25 @@ So that I can stand production up and open the door in one sitting.
 **Given** DEPLOY.md
 **When** this story ships
 **Then** it carries the production opening sequence after 20.9 (H 6: the reviewed PR that sets `VITE_SIGNUP_ENABLED`, the GoTrue environment, then `signup_settings.open`), the production values of the limits for personal signup (P-12), and the list of the founder's inputs and decisions still open, each with its recommended default
+
+### Story 22.7: The app and the public page read personal first
+
+As a person who works shifts and finds Smjenko on their own,
+I want the sign-in, the signup wording and the public page to speak to me first,
+So that nothing suggests I am setting up a company, and companies still find their way to us.
+
+**Added 2026-12-02** after production signup opened, on the founder's direction (the live app read as if a company could be set up; the landing's search target moves to individuals). **Depends on:** 22.1 to 22.6.
+
+**Acceptance Criteria:**
+
+**Given** `/prijava` on a build that offers signup
+**When** it opens
+**Then** a segmented control (a radio group, keyboard-operable) offers *Osobni račun* (e-mail and password, the default) and *Član organizacije* (organization, username, password); `/prijava/<slug>` preselects *Član organizacije*; the choice may be remembered on the device; `Nemaš račun? Registriraj se` stays under the personal form; a build without signup shows the member form alone, as before
+
+**Given** a personal account's signup and setup screens
+**When** they speak of what comes next
+**Then** they say *svoj raspored* or *svoj turnus*, never *organizacija* (`signup.confirm.lede`); `signup.lede` and `signup.business` stay
+
+**Given** the public page
+**When** it is built
+**Then** its title, description, Open Graph and Twitter tags, JSON-LD description and hero target individuals (a free shift and turnus calendar: `turnus kalendar`, `raspored smjena`, `kalendar smjena`); with `LANDING_SIGNUP_URL` set the header's and the hero's primary button is *Počni besplatno* and *Prijava* a quieter text link, unset the header and hero are as before; DVD-ovi and companies are a secondary section with *javi se*; canonical, robots, sitemap and the legal links are unchanged

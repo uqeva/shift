@@ -332,7 +332,7 @@ test.describe('signed out', () => {
 
   test('the sign-in screen offers no install, holds the prompt and opens nothing', async ({ page, loginPage }) => {
     await page.goto(loginPage.path);
-    await expect(loginPage.organizationInput).toBeVisible();
+    await expect(loginPage.passwordInput).toBeVisible();
     expect(await offerInstallPrompt(page), 'the browser showed its own prompt on sign-in').toBe(true);
     await expect(loginPage.installButton).toHaveCount(0);
     expect(await promptCount(page)).toBe(0);

@@ -3,10 +3,21 @@ import { expect, type Locator } from '@playwright/test';
 import { fill, hr } from '../utils/i18n.ts';
 import { BasePage } from './base.page.ts';
 
+/** A literal for a RegExp. */
+function escaped(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * `/prijava` and `/prijava/:slug`: one sign-in form (story 7.7). With a slug in
  * the URL the organization is a read-only row with `Promijeni`; without one it
  * is a field, prefilled from the last organization signed into on this device.
+ *
+ * STORY 22.7: personal first. While signup is offered (the local stack and CI),
+ * a segmented control (a radio group) at the top picks *Osobni račun* (e-mail
+ * and password, the default on a new device) or *Član organizacije* (the form
+ * above). An organization's link opens the member form; the choice is
+ * remembered on the device.
  */
 export class LoginPage extends BasePage {
   readonly path = '/prijava';
@@ -42,8 +53,40 @@ export class LoginPage extends BasePage {
     return this.page.getByRole('button', { name: hr.auth.organization.changeLabel, exact: true });
   }
 
+  /** The member form's username: *Korisničko ime* beside the segment, or
+   *  *Korisničko ime ili e-mail* when the build offers no signup. */
   get usernameInput(): Locator {
-    return this.page.getByLabel(hr.auth.username, { exact: true });
+    return this.page.getByLabel(new RegExp(`^(${escaped(hr.auth.usernameOnly)}|${escaped(hr.auth.username)})$`));
+  }
+
+  /** Story 22.7: the segmented control, a radio group named *Vrsta računa*. */
+  get modeGroup(): Locator {
+    return this.page.getByRole('radiogroup', { name: hr.auth.mode.label, exact: true });
+  }
+
+  /** Story 22.7: the segmented control's *Osobni račun*. */
+  get personalModeRadio(): Locator {
+    return this.page.getByRole('radio', { name: hr.auth.mode.personal, exact: true });
+  }
+
+  /** Story 22.7: the segmented control's *Član organizacije*. */
+  get memberModeRadio(): Locator {
+    return this.page.getByRole('radio', { name: hr.auth.mode.member, exact: true });
+  }
+
+  /** Story 22.7: the personal form's address field. */
+  get emailInput(): Locator {
+    return this.page.getByLabel(hr.auth.email, { exact: true });
+  }
+
+  /** Story 22.7: opens the member form when the segment is offered and not on it. */
+  async chooseMemberForm(): Promise<void> {
+    await expect(this.passwordInput).toBeVisible();
+    if ((await this.memberModeRadio.count()) > 0 && !(await this.memberModeRadio.isChecked())) {
+      await this.memberModeRadio.click();
+      await expect(this.memberModeRadio).toBeChecked();
+    }
+    await expect(this.usernameInput).toBeVisible();
   }
 
   get passwordInput(): Locator {
@@ -286,7 +329,8 @@ export class LoginPage extends BasePage {
    *  the row already names the organization, so only the two credentials are
    *  typed; otherwise the field is filled, replacing any prefill. */
   async fillCredentialsFor(slug: string, username: string, password: string): Promise<void> {
-    await expect(this.usernameInput).toBeVisible();
+    // Story 22.7: a new device opens on *Osobni račun*; these are a member's.
+    await this.chooseMemberForm();
 
     if (await this.organizationInput.isVisible()) {
       await this.organizationInput.fill(slug);

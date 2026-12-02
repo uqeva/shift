@@ -210,6 +210,17 @@ export async function signIn(auth: PasswordAuth, credentials: Credentials): Prom
   return { ok: true, session };
 }
 
+/**
+ * Story 22.7: the *Osobni račun* form's exchange. Its one field is an e-mail
+ * address, so the entry always takes the email path, with its refusal: an
+ * entry with no `@` (a username typed into the personal form) is refused as an
+ * address the page refuses, with no request and never the organization's
+ * message, which would name a field the form does not show.
+ */
+export async function signInByEmail(auth: PasswordAuth, entry: string, password: string): Promise<SignInOutcome> {
+  return signInWithEmail(auth, entry, password);
+}
+
 /** GoTrue's code for a correct password on an address nobody has confirmed. */
 const EMAIL_NOT_CONFIRMED = 'email_not_confirmed';
 

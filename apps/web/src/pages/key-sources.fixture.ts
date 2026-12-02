@@ -157,7 +157,10 @@ export const KEY_SOURCES = [
   // body, switch, pending, stay and refusal.
   // THIRTY-EIGHT SINCE STORY 19.2: the email path's hint, refusal panel,
   // recovery path and the way to `/registracija`.
-  { name: 'the sign-in screen', file: SCREEN, keys: translationKeys, strings: 38 },
+  // FORTY-ONE SINCE STORY 22.7: the segmented control's name and its two
+  // segments, the personal form's address label and the member form's
+  // username-only label; the forgot panel's two path headings went.
+  { name: 'the sign-in screen', file: SCREEN, keys: translationKeys, strings: 41 },
   // STORY 7.8. ELEVEN on the set-password step: the heading and the lede; the
   // two field labels and the toggle's `passwordShow`; the two live checks;
   // `submit` and `pending`; `Odjava` and the sign-out refusal. The checks'

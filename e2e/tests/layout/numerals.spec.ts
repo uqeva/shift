@@ -25,7 +25,7 @@ const TAGS = ['p', 'h2'] as const;
 
 test('a run of ones is exactly as wide as a run of zeros, in both slots and at every weight', async ({ page, loginPage }) => {
   await loginPage.goto();
-  await expect(loginPage.organizationInput).toBeVisible();
+  await expect(loginPage.passwordInput).toBeVisible();
 
   const widths = await page.evaluate(
     async ({ tags, weights }) => {
@@ -100,7 +100,7 @@ test('the digits are tabular only because the document asks for it', async ({ pa
   // digits are proportional and the two runs differ, so equal widths above
   // are the document's `tabular-nums`, not a face that happens to be monospaced.
   await loginPage.goto();
-  await expect(loginPage.organizationInput).toBeVisible();
+  await expect(loginPage.passwordInput).toBeVisible();
 
   const widths = await page.evaluate(async () => {
     const make = (text: string): HTMLElement => {
@@ -141,7 +141,7 @@ test('the digits are tabular only because the document asks for it', async ({ pa
 
 test('digits change neither the line box nor the face of the words around them', async ({ page, loginPage }) => {
   await loginPage.goto();
-  await expect(loginPage.organizationInput).toBeVisible();
+  await expect(loginPage.passwordInput).toBeVisible();
 
   const measured = await page.evaluate(async () => {
     const make = (tag: string, text: string, family?: string): HTMLElement => {

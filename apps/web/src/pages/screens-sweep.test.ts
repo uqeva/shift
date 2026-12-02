@@ -1691,6 +1691,8 @@ describe('the screen is read at all, so every sweep below means something', () =
         'services/session-destination.ts',
         // STORY 19.3: step 1's rules.
         'services/create-organization.ts',
+        // STORY 22.7: which sign-in form opens, and the device's choice.
+        'services/sign-in-mode.ts',
       ]
         .map((file) => join(AUTH_FEATURE, ...file.split('/')))
         .sort(),
@@ -1762,8 +1764,8 @@ describe('the screen is read at all, so every sweep below means something', () =
     const attached = [...source(SCREEN).matchAll(/\b(?:ref|\w+Ref)=\{([^}]*)\}/g)].map((found) => found[1] ?? '');
 
     // THREE SINCE STORY 7.7: the organization field joined the username and
-    // the password.
-    expect(attached.length, 'not all three fields carry a ref').toBe(3);
+    // the password. FOUR SINCE STORY 22.7: the personal form's address.
+    expect(attached.length, 'not all four fields carry a ref').toBe(4);
     // A BARE NAME, so it resolves to a hook-created `const`; `screen.x` would not.
     for (const name of attached) expect(name, `an attached ref is not a bare name: ${name}`).toMatch(/^\w+$/);
     for (const name of new Set(attached)) {
@@ -1772,7 +1774,8 @@ describe('the screen is read at all, so every sweep below means something', () =
     }
     // FIVE SINCE RETRO 10 A5: the offer's own in-flight flag, in its hook.
     // SIX SINCE STORY 19.2: an unconfirmed sign-in's resend flag, in the hook.
-    expect(occurrences(source(SCREEN), '= useRef'), 'a ref is created besides the three fields and the three in-flight flags').toBe(6);
+    // SEVEN SINCE STORY 22.7: the personal form's address field.
+    expect(occurrences(source(SCREEN), '= useRef'), 'a ref is created besides the four fields and the three in-flight flags').toBe(7);
     expect(source(SIGN_IN_SWITCH_HOOK), 'the offer\'s in-flight ref is not in its hook').toContain('const leaving = useRef(false);');
     expect(source(SIGN_IN_HOOK), 'the in-flight ref is not in the hook').toContain('const exchanging = useRef(false);');
   });
@@ -1812,11 +1815,12 @@ describe('the screen is read at all, so every sweep below means something', () =
     // password — and FOUR buttons: `Promijeni` on the URL slug's row, the
     // password's show/hide toggle, `Prijava`, and the `Zaboravljena lozinka?`
     // disclosure. Exactly one is `type="submit"`.
-    expect(inputElements(source(SIGN_IN_FORM))).toHaveLength(3);
+    // FOUR SINCE STORY 22.7: the personal form's address.
+    expect(inputElements(source(SIGN_IN_FORM))).toHaveLength(4);
     // FIVE SINCE STORY 19.2: the forgot panel's *Nova lozinka e-mailom*, a
     // link drawn as a button (no `type`).
     expect(buttonElements(source(SIGN_IN_FORM))).toHaveLength(5);
-    expect(inputElements(source(SCREEN))).toHaveLength(3);
+    expect(inputElements(source(SCREEN))).toHaveLength(4);
     // SIX SINCE RETRO 10 A5: the other-organization offer's switch and stay,
     // both `type="button"`, drawn in place of the form. NINE SINCE STORY
     // 19.2: that link, and an unconfirmed sign-in's two buttons.

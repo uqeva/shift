@@ -52,6 +52,10 @@ export const SIGN_IN_SCREEN_EXEMPT: readonly { readonly file: string; readonly w
     why: 'the slug this device remembers after a successful sign-in, behind an injected Storage; the one module that touches localStorage, executed by last-organization.test.ts',
   },
   {
+    file: 'services/sign-in-mode.ts',
+    why: 'story 22.7: which of the two forms opens (personal first, the member form for a slug) and the segment this device chose, behind an injected Storage; executed by sign-in-mode.test.ts',
+  },
+  {
     file: 'services/return-target.ts',
     why: 'the validator the hook follows the carried deep link through, and the search both sign-in routes carry it in; executed by return-target.test.ts',
   },

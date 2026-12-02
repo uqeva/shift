@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 09-02-2026 14:26
-last_updated: 12-02-2026 09:12
+last_updated: 12-02-2026 23:30
 project: shift
 project_key: NOKEY
 tracking_system: file-system
@@ -785,13 +785,14 @@ development_status:
   # Decisions P-1..P-13 (proposal 6) stand at the recommended defaults for planning;
   # none blocks building. 22.5 waits on the founder's legal texts to PUBLISH only.
   # Opening production signup stays D-S5 (section H), the founder's go, after 20.9.
-  epic-22: done  # retro 2026-12-02: accepted-with-open-items; all 6 stories merged with CI green; FD-1..FD-11 decided 2026-12-02, FD-12 (the go) not given; then 20.9 production
+  epic-22: in-progress  # reopened 2026-12-02 for 22.7 (founder's direction after production signup opened); retro 2026-12-02: accepted-with-open-items; stories 22.1-22.6 merged with CI green; FD-1..FD-11 decided 2026-12-02
   22-1-signing-up-makes-a-personal-account: done  # PR #398, squash de6e0626, CI green (run 46653614885); migration 0086; AD-29, AD-23 amended; security pass in review 1
   22-2-a-personal-account-sees-only-its-own-app: done  # PR #399, squash 8c0d32de, CI green (run 46676664964); first run 46666352758 failed (notify-boundary footer pin, e2e timeout), fixed by 8d0a5038; migration 0087; AD-29 amended
   22-3-upiši-svoj-turnus-the-person-sets-up-their-own-shifts: done  # PR #400, squash c27102e6, CI green (run 46699720273); runs 46690790236 (founding landed on Danas) and 46695996693 (card heading level) failed, fixed by 91bbdea5 and 286e586e; no migration; AD-24 amended
   22-4-in-a-personal-account-leave-always-wins: done  # PR #401, squash 5d5bb391, CI green (run 46709736758, the first and only run); engine rule R17 in the domain, no migration (AD-19 assembly narrowed); AD-29 amended; the /moj-turnus deferral resolved
   22-5-the-public-page-offers-besplatno-za-sebe-and-the-terms-and-p: done  # PR #402, squash 4095e32b, CI green (run 46720634722, the first and only run); landing doors + legal pages from uncommitted Markdown inputs, VITE_LEGAL_BASE_URL refusal; AD-28 amended; publishing waits: founder's legal texts (P-8)
   22-6-production-signup-is-ready-to-open: done  # PR #403, squash eec89903, CI green (run 46736135812; run 46732645627 failed the personal-isolation sweep on its own arguments, 23514 vs 23503, fixed by 3e316b81); D-S5 review run, D6 personal fixture, erasure script, DEPLOY §7.8/§9.15; no migration; founder decided FD-1..FD-11 at the recommended defaults 2026-12-02 (FD-12, the go, not given)
+  22-7-personal-first-wording-and-landing-seo: review  # built, CI pending; no PR yet. Sign-in segmented control (Osobni račun | Član organizacije), personal-facing wording, landing retargeted at individuals (Počni besplatno); AD-28 amended; no migration
   epic-22-retrospective: done
 action_items:
   - id: "epic-4-retro-item-1-fix-c1-a-sati-name-for-a-member-no-longe"

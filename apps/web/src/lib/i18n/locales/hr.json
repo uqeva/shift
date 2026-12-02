@@ -2,10 +2,17 @@
   "auth": {
     "heading": "Prijava",
     "username": "Korisničko ime ili e-mail",
+    "usernameOnly": "Korisničko ime",
+    "email": "E-mail",
     "password": "Lozinka",
     "submit": "Prijava",
     "pending": "Prijava…",
     "passwordShow": "Prikaži lozinku",
+    "mode": {
+      "label": "Vrsta računa",
+      "personal": "Osobni račun",
+      "member": "Član organizacije"
+    },
     "setPassword": {
       "heading": "Postavi svoju lozinku",
       "lede": "Prijavio si se početnom lozinkom koju ti je dao administrator. Prije prvog koraka postavi lozinku koju znaš samo ti.",
@@ -2991,7 +2998,7 @@
     "signIn": {
       "organizationHint": "Za prijavu e-mailom organizacija nije potrebna.",
       "error": "E-mail ili lozinka nisu točni.",
-      "register": "Želiš Smjenko za sebe?",
+      "register": "Nemaš račun?",
       "registerLink": "Registriraj se"
     },
     "unconfirmed": {
@@ -3003,10 +3010,8 @@
       "back": "Natrag na prijavu"
     },
     "forgot": {
-      "emailHeading": "Prijavljuješ se e-mailom?",
       "emailBody": "Pošaljemo ti poveznicu za novu lozinku.",
-      "emailLink": "Nova lozinka e-mailom",
-      "usernameHeading": "Prijavljuješ se korisničkim imenom?"
+      "emailLink": "Nova lozinka e-mailom"
     },
     "recover": {
       "heading": "Nova lozinka",
@@ -3022,7 +3027,7 @@
     },
     "confirm": {
       "heading": "Potvrdi adresu",
-      "lede": "Postavi lozinku kojom ćeš se prijavljivati. Spremanjem potvrđuješ adresu i nastavljaš na postavljanje organizacije.",
+      "lede": "Postavi lozinku kojom ćeš se prijavljivati. Spremanjem potvrđuješ adresu i nastavljaš na postavljanje svog rasporeda.",
       "submit": "Potvrdi i spremi lozinku",
       "changeLede": "Pritisni Potvrdi da potvrdiš novu adresu.",
       "changeSubmit": "Potvrdi",

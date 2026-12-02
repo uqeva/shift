@@ -83,10 +83,13 @@ export const PLACEHOLDERS = {
  * Story 21.28: what a search result and a shared link show. One source for
  * the `<title>`, the meta description, the Open Graph and Twitter tags and the
  * JSON-LD, so they never drift apart. Croatian, on the search intent.
+ * Story 22.7: retargeted at individuals first (anyone who works shifts, free),
+ * on `turnus kalendar`, `raspored smjena` and `kalendar smjena`; DVD-ovi and
+ * companies are the page's secondary section.
  */
-export const PAGE_TITLE = 'Raspored smjena i turnus za DVD-ove i zaštitare · Smjenko';
+export const PAGE_TITLE = 'Besplatni kalendar smjena i turnusa · Smjenko';
 export const PAGE_DESCRIPTION =
-  'Smjenko je aplikacija za raspored smjena: turnus, evidencija smjena, zamjene, godišnji i sati. Za DVD-ove i vatrogasce, zaštitare i svaki posao u smjenama.';
+  'Besplatni turnus kalendar za sve koji rade u smjenama: upiši svoj raspored smjena i gledaj kalendar smjena na mobitelu, s podsjetnicima i satima.';
 /** The Open Graph image: 1200 x 630, rendered from the brand by `og/render.ts`. */
 export const OG_IMAGE = 'og-image.png';
 export const OG_IMAGE_ALT = 'Smjenko: znak i natpis Raspored smjena, turnus i zamjene na jednom mjestu';

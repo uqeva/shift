@@ -4,11 +4,15 @@
   script, no inline handler, no `style` attribute and no origin but the build
   inputs: `build.ts` fills each `{{…}}` (HTML-escaped) and keeps the signup
   block only when LANDING_SIGNUP_URL is set. test/landing.test.ts holds it.
-  STORY 22.5. The signup block holds the two doors (*Besplatno za sebe* to
-  LANDING_SIGNUP_URL, *Za tvrtke: javi se* to the contact section) and the
-  free line; the nosignup block, drawn only while LANDING_SIGNUP_URL is unset,
+  STORY 22.5. The signup block holds the door to LANDING_SIGNUP_URL (named
+  *Počni besplatno* since 22.7) and the free line; the nosignup block, drawn only while LANDING_SIGNUP_URL is unset,
   is the page as it was. The footer links the two legal pages and carries
   LANDING_PROVIDER_LINE.
+  STORY 22.7. Personal first: the page speaks to anyone who works shifts.
+  With signup open the primary door is *Počni besplatno* (LANDING_SIGNUP_URL)
+  in the header and the hero, and *Prijava* a quieter text link beside it;
+  DVD-ovi and companies are the secondary section, with the contact. With
+  signup closed the header and the hero are as they were.
   STORY 21.28. The title, description, robots, canonical, Open Graph and
   Twitter tags come from build.ts (PAGE_TITLE, PAGE_DESCRIPTION,
   LANDING_INDEXABLE, LANDING_CANONICAL_URL), and the one
@@ -68,11 +72,12 @@
           <span class="wordmark">Smjenko</span>
         </a>
         <nav class="nav" aria-label="Glavna navigacija">
-          <a class="button button-quiet" href="{{APP_URL}}">Prijava</a>
           <!-- signup -->
-          <a class="button button-ink" href="{{SIGNUP_URL}}">Besplatno za sebe</a>
+          <a class="text-link" href="{{APP_URL}}">Prijava</a>
+          <a class="button button-ink" href="{{SIGNUP_URL}}">Počni besplatno</a>
           <!-- /signup -->
           <!-- nosignup -->
+          <a class="button button-quiet" href="{{APP_URL}}">Prijava</a>
           <a class="button button-ink" href="#kontakt">Javi se</a>
           <!-- /nosignup -->
         </nav>
@@ -83,19 +88,19 @@
       <section class="hero" aria-labelledby="naslov">
         <div class="hero-text">
           <p class="eyebrow">Smjenko</p>
-          <h1 id="naslov">Raspored smjena za <span class="nowrap">DVD-ove</span>, zaštitarske tvrtke i svaki posao u&nbsp;smjenama</h1>
+          <h1 id="naslov">Besplatni kalendar smjena i turnusa za svakoga tko radi u&nbsp;smjenama</h1>
           <p class="lede">
-            Smjenko slaže turnus, vodi zamjene, godišnje odmore i sate, a svatko svoj raspored vidi na mobitelu.
-            Bez tablica koje kruže e-poštom i bez fotografija rasporeda u grupi.
+            Upiši svoje smjene i turnus jednom, a Smjenko ti sam slaže raspored smjena iz mjeseca u mjesec. Svoj
+            kalendar smjena vidiš na mobitelu, i kad nema signala, bez papira na hladnjaku i bez brojanja na prste.
           </p>
           <!-- signup -->
           <p class="actions">
-            <a class="button button-ink" href="{{SIGNUP_URL}}">Besplatno za sebe</a>
-            <a class="button button-card" href="#kontakt">Za tvrtke: javi se</a>
+            <a class="button button-ink" href="{{SIGNUP_URL}}">Počni besplatno</a>
+            <a class="text-link" href="{{APP_URL}}">Prijava</a>
           </p>
           <p class="free-line">
-            Osobni račun je besplatan, za jednu osobu: upišete svoj turnus, raspored vidite u kalendaru i na mobitelu,
-            dodate ga u kalendar telefona, dobivate podsjetnike prije smjene i vidite svoje sate. Tvrtke i organizacije
+            Osobni račun je besplatan, za jednu osobu: upišeš svoj turnus, raspored vidiš u kalendaru i na mobitelu,
+            dodaš ga u kalendar telefona, dobivaš podsjetnike prije smjene i vidiš svoje sate. Tvrtke i organizacije
             postavljamo zajedno s vama.
           </p>
           <!-- /signup -->
@@ -124,56 +129,54 @@
       </section>
 
       <section class="section" aria-labelledby="mogucnosti">
-        <h2 id="mogucnosti">Što Smjenko radi</h2>
+        <h2 id="mogucnosti">Što dobivaš</h2>
         <ul class="cards features">
           <li class="card">
-            <h3>Turnus i ručni raspored</h3>
+            <h3>Turnus kalendar</h3>
             <p>
-              Turnus (dan, noć, slobodno, slobodno ili bilo koji drugi) složite jednom i Smjenko ga sam nastavlja iz
-              mjeseca u mjesec. Tko ne radi po turnusu, dobije ručnu mrežu: upisuje se dan po dan, <em>kao na papiru</em>.
+              Turnus (dan, noć, slobodno, slobodno ili bilo koji drugi) upišeš jednom, od dana od kojeg vrijedi, i
+              Smjenko ga sam nastavlja iz mjeseca u mjesec.
             </p>
           </li>
           <li class="card">
-            <h3>Zamjene</h3>
+            <h3>Pojedinačni dani</h3>
             <p>
-              Zamjena se upiše za dan i osobu, a turnus ostaje kakav jest. Svi odmah vide tko stvarno radi, i tko je
-              što promijenio.
-            </p>
-          </li>
-          <li class="card">
-            <h3>Godišnji odmor</h3>
-            <p>
-              Zahtjevi, odobrenja i preostali dani na jednom mjestu. Kad godišnji padne na smjenu, Smjenko to pokaže
-              i traži odluku.
-            </p>
-          </li>
-          <li class="card">
-            <h3>Sati i izvoz</h3>
-            <p>
-              Evidencija smjena i sati po danu i noći za svakoga, po mjesecu i za cijelu godinu, s izvozom u Excel
-              i PDF za obračun.
+              Mijenjaš se s kolegom ili radiš dodatnu smjenu? Promijeniš samo taj dan, <em>kao na papiru</em>, a
+              turnus ostaje kakav jest.
             </p>
           </li>
           <li class="card">
             <h3>Kalendar na mobitelu</h3>
             <p>
-              Svatko otvara svoj raspored na mobitelu, i kad nema signala. Smjene se mogu dodati i u kalendar
+              Svoj raspored smjena otvaraš na mobitelu, i kad nema signala. Smjene možeš dodati i u kalendar
               telefona.
             </p>
           </li>
           <li class="card">
             <h3>Podsjetnici</h3>
-            <p>Obavijest prije smjene, e-poštom ili na mobitel, kad je tko želi.</p>
+            <p>Obavijest prije smjene, e-poštom ili na mobitel, kad je želiš.</p>
+          </li>
+          <li class="card">
+            <h3>Sati i evidencija smjena</h3>
+            <p>Tvoji sati rada danju, noću i na blagdan, po mjesecu i za cijelu godinu.</p>
+          </li>
+          <li class="card">
+            <h3>Godišnji odmor</h3>
+            <p>Upišeš svoj godišnji i vidiš koliko ti je dana ostalo. Godišnji uvijek ima prednost pred smjenom.</p>
           </li>
           <li class="card">
             <h3>Blagdani</h3>
-            <p>Državni blagdani i neradni dani vidljivi su u kalendaru i rasporedu, pa se smjena na blagdan ne previdi.</p>
+            <p>Državni blagdani i neradni dani vidljivi su u kalendaru, pa se smjena na blagdan ne previdi.</p>
           </li>
         </ul>
       </section>
 
-      <section class="section" aria-labelledby="za-koga">
-        <h2 id="za-koga">Za koga je</h2>
+      <section class="section" aria-labelledby="za-tvrtke">
+        <h2 id="za-tvrtke">Za DVD-ove i tvrtke</h2>
+        <p class="section-lede">
+          Smjenko radi i za cijelu ekipu: timovi i turnus za sve, zamjene, zahtjevi za godišnji, sati i izvoz u Excel
+          i PDF za obračun. Organizaciju postavljamo zajedno s vama.
+        </p>
         <ul class="cards audience">
           <li class="card">
             <h3>Dobrovoljna vatrogasna društva</h3>
@@ -188,10 +191,13 @@
             <p>Zdravstvo, proizvodnja, skladišta, ugostiteljstvo: gdje god se radi u smjenama, raspored je isti posao.</p>
           </li>
         </ul>
+        <p class="actions">
+          <a class="button button-card" href="#kontakt">Za tvrtke: javi se</a>
+        </p>
       </section>
 
       <section class="section" aria-labelledby="pilot">
-        <h2 id="pilot">Kako ide pilot</h2>
+        <h2 id="pilot">Kako ide pilot za organizacije</h2>
         <ol class="steps">
           <li class="step">
             <h3>Javite se</h3>
@@ -215,7 +221,7 @@
       <section class="section contact" id="kontakt" aria-labelledby="javi-se">
         <div class="card contact-card">
           <h2 id="javi-se">Javi se</h2>
-          <p>Zanima vas pilot ili imate pitanje? Pišite nam na adresu:</p>
+          <p>Za tvrtke i organizacije: javite nam se. Zanima vas pilot ili imate pitanje? Pišite nam na adresu:</p>
           <p class="email">{{CONTACT_EMAIL}}</p>
           <p class="actions">
             <a class="button button-ink" href="{{MAILTO}}">Pošalji e-poruku</a>

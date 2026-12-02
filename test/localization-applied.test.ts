@@ -1050,6 +1050,8 @@ describe('the build being read reflects the current localization source', () => 
         'services/session-destination.ts',
         'services/set-password.ts',
         'services/sign-in.ts',
+        // STORY 22.7: which sign-in form opens, and the device's choice.
+        'services/sign-in-mode.ts',
         'services/sign-out.ts',
         'services/signup.ts',
       ].sort(),
@@ -1064,7 +1066,8 @@ describe('the build being read reflects the current localization source', () => 
     // signup screens' five hooks and five parts, and their two rules
     // (`signup.ts`, `session-destination.ts`).
     // THIRTY SINCE STORY 19.3: step 1's hook, form and rules.
-    expect(parts, 'the auth feature grew or lost a module').toHaveLength(30);
+    // THIRTY-ONE SINCE STORY 22.7: `sign-in-mode.ts`.
+    expect(parts, 'the auth feature grew or lost a module').toHaveLength(31);
     expect(SOURCES, `${SIGN_IN_PAGE} is not in SOURCES`).toContain(SIGN_IN_PAGE);
     expect(SOURCES, `${SET_PASSWORD_PAGE} is not in SOURCES`).toContain(SET_PASSWORD_PAGE);
     expect(SIGNUP_PAGES, 'the signup set lost a page').toHaveLength(4);

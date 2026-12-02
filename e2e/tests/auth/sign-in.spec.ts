@@ -59,6 +59,8 @@ test('an empty form is refused on the page in Croatian, never by a browser bubbl
 
   try {
     await loginPage.goto();
+    // Story 22.7: the member form, behind *Član organizacije* on a new device.
+    await loginPage.chooseMemberForm();
     await expect(loginPage.organizationInput).toHaveValue('');
     // `noValidate`: the submit reaches the form's own refusal, not the browser's.
     await loginPage.submitButton.click();
@@ -109,6 +111,9 @@ test('the DVD link shows the organization as a row, focuses the username, and re
 }) => {
   await page.goto(`/prijava/${fixture.slug}`);
 
+  // Story 22.7: an organization's link opens the member form.
+  await expect(loginPage.memberModeRadio).toBeChecked();
+  await expect(loginPage.emailInput).toHaveCount(0);
   await expect(loginPage.organizationRow).toContainText(fixture.slug);
   await expect(loginPage.organizationInput).toHaveCount(0);
   await expect(loginPage.usernameInput).toBeFocused();
@@ -168,12 +173,80 @@ test('Promijeni swaps the row for the field, prefilled and focused, and the atte
   await expect(loginPage.organizationInput).toHaveValue('x-y');
 });
 
-test('a new device opens bare /prijava with an empty, focused organization field', async ({ loginPage }) => {
+test('a new device opens bare /prijava on Osobni račun, with the address focused and the way to Registracija (story 22.7)', async ({
+  loginPage,
+}) => {
   await loginPage.goto();
 
+  await expect(loginPage.personalModeRadio).toBeChecked();
+  await expect(loginPage.memberModeRadio).not.toBeChecked();
+  await expect(loginPage.emailInput).toBeFocused();
+  await expect(loginPage.emailInput).toHaveAttribute('type', 'email');
+  await expect(loginPage.emailInput).toHaveAttribute('autocomplete', 'username');
+  await expect(loginPage.organizationInput).toHaveCount(0);
+  await expect(loginPage.usernameInput).toHaveCount(0);
+  await expect(loginPage.registerLink).toBeVisible();
+  await expect(loginPage.text(hr.signup.signIn.register)).toBeVisible();
+});
+
+test('the segment is a radio group the keyboard works, opening the member form, and the device remembers it (story 22.7)', async ({
+  page,
+  loginPage,
+}) => {
+  await loginPage.goto();
+  await expect(loginPage.modeGroup).toBeVisible();
+
+  // One tab stop: the checked segment. The arrow key moves to the other and
+  // chooses it, and focus stays on the segment.
+  await loginPage.personalModeRadio.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(loginPage.memberModeRadio).toBeChecked();
+  await expect(loginPage.memberModeRadio).toBeFocused();
   await expect(loginPage.organizationInput).toHaveValue('');
-  await expect(loginPage.organizationInput).toBeFocused();
+  await expect(loginPage.usernameInput).toBeVisible();
+  await expect(loginPage.emailInput).toHaveCount(0);
+  await expect(loginPage.registerLink).toHaveCount(0);
   await expect(loginPage.text(hr.auth.organization.remembered)).toHaveCount(0);
+
+  // Remembered on this device: the next visit opens the member form, its
+  // empty organization field focused.
+  await page.reload();
+  await expect(loginPage.memberModeRadio).toBeChecked();
+  await expect(loginPage.organizationInput).toBeFocused();
+
+  // And back: the personal form again, remembered too.
+  await loginPage.memberModeRadio.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(loginPage.personalModeRadio).toBeChecked();
+  await expect(loginPage.emailInput).toBeVisible();
+  await page.reload();
+  await expect(loginPage.personalModeRadio).toBeChecked();
+});
+
+test('the personal form refuses with its own words, and a username typed there never reaches the service (story 22.7)', async ({
+  page,
+  loginPage,
+  fixture,
+}) => {
+  let grants = 0;
+  const countGrants = (route: Route) => {
+    grants += 1;
+    return route.continue();
+  };
+  await page.route(isPasswordGrant, countGrants);
+
+  try {
+    await loginPage.goto();
+    await loginPage.emailInput.fill(fixture.spare.username);
+    await loginPage.passwordInput.fill(fixture.password);
+    await loginPage.submitButton.click();
+    await expect(loginPage.alert).toHaveText(hr.signup.signIn.error);
+    await expect(loginPage.emailInput).toHaveValue(fixture.spare.username);
+    await expect(loginPage.passwordInput).toBeFocused();
+    expect(grants, 'a username on the personal form reached the service').toBe(0);
+  } finally {
+    await page.unroute(isPasswordGrant, countGrants);
+  }
 });
 
 test('the password toggle shows and hides the password, keeping the value, and a submit masks it again', async ({
@@ -181,6 +254,7 @@ test('the password toggle shows and hides the password, keeping the value, and a
   fixture,
 }) => {
   await loginPage.goto();
+  await loginPage.chooseMemberForm();
   await loginPage.passwordInput.fill('tajna');
 
   await expect(loginPage.passwordInput).toHaveAttribute('type', 'password');
@@ -209,8 +283,9 @@ test('the password toggle shows and hides the password, keeping the value, and a
   await expect(loginPage.passwordInput).toBeFocused();
 });
 
-test('Zaboravljena lozinka? opens the administrator panel in place', async ({ page, loginPage }) => {
+test('Zaboravljena lozinka? opens the administrator panel in place, on the member form', async ({ page, loginPage }) => {
   await loginPage.goto();
+  await loginPage.chooseMemberForm();
 
   await expect(loginPage.forgotButton).toHaveAttribute('aria-expanded', 'false');
   await expect(loginPage.forgotPanel).toBeHidden();
@@ -220,6 +295,7 @@ test('Zaboravljena lozinka? opens the administrator panel in place', async ({ pa
   await expect(loginPage.forgotPanel).toBeVisible();
   await expect(loginPage.forgotPanel).toContainText(hr.auth.forgot.heading);
   await expect(loginPage.forgotPanel).toContainText(hr.auth.forgot.body);
+  await expect(loginPage.recoverByEmailLink).toHaveCount(0);
   await expect(page).toHaveURL('/prijava');
 });
 

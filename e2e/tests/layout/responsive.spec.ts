@@ -42,7 +42,7 @@ const signedOut: readonly Screen[] = [
   {
     title: 'sign-in without a slug',
     path: ({ loginPage }) => loginPage.path,
-    ready: ({ loginPage }) => loginPage.organizationInput,
+    ready: ({ loginPage }) => loginPage.passwordInput,
   },
   {
     title: 'sign-in from the DVD link',

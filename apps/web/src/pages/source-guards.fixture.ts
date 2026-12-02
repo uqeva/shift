@@ -1018,7 +1018,10 @@ export const SCREENS = [
   // and stay), drawn in the same card in place of the form.
   // NINE SINCE STORY 19.2: the forgot panel's *Nova lozinka e-mailom*, and an
   // unconfirmed sign-in's *Pošalji novu poveznicu* and *Natrag na prijavu*.
-  { name: 'the sign-in screen', file: SCREEN, expectedFields: 3, expectedButtons: 9 },
+  // FOUR FIELDS SINCE STORY 22.7: the personal form's address joined the
+  // organization, the username and the password (the segments are Radix
+  // radios, `RadioSegment`, 44 px in the primitive).
+  { name: 'the sign-in screen', file: SCREEN, expectedFields: 4, expectedButtons: 9 },
   // STORY 7.8. FIVE on the set-password step: the new password and its
   // repeat, the show/hide toggle, `Spremi i nastavi` and `Odjava`.
   { name: 'the set-password screen', file: SET_PASSWORD_SCREEN, expectedFields: 2, expectedButtons: 3 },

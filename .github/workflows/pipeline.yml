@@ -305,7 +305,7 @@ jobs:
           # Story 21.28: the second pass is also the indexable page (robots
           # index, a sitemap in robots.txt), probed as the first.
           LANDING_SIGNUP_URL=https://app.example.invalid/registracija LANDING_INDEXABLE=1 pnpm --filter @shift/landing build
-          grep -q 'Besplatno za sebe' apps/landing/dist/index.html
+          grep -q 'Počni besplatno' apps/landing/dist/index.html
           docker build -f deploy/landing/Dockerfile -t "shift-landing:ci-signup-$GITHUB_SHA" .
           bash scripts/ci/probe-landing-image.sh "shift-landing:ci-signup-$GITHUB_SHA" apps/landing/dist
           LANDING_EXPECT_SIGNUP=1 check "shift-landing:ci-signup-$GITHUB_SHA" 8089 shift-landing-check-signup

@@ -9,8 +9,10 @@ import {
   SIGN_IN_UNAVAILABLE,
   SIGN_IN_UNCONFIRMED,
   signIn,
+  signInByEmail,
   type SignInFailure,
 } from '@/features/auth/services/sign-in';
+import { initialMode, MEMBER, PERSONAL, readMode, rememberMode, type SignInMode } from '@/features/auth/services/sign-in-mode';
 import {
   MAIL_SENT,
   MAIL_UNAVAILABLE,
@@ -60,6 +62,16 @@ import { writesOnline } from '@/lib/offline/use-write-gate';
  * what a person corrects next — in this handler, not an effect, and only after
  * `flushSync` has committed the refusal, so the field is announced with it.
  *
+ * TWO FORMS, PERSONAL FIRST (story 22.7). A segmented control at the top of
+ * the screen chooses *Osobni račun* (an e-mail address and a password, the
+ * default) or *Član organizacije* (the organization, the username and the
+ * password, as above). Which one opens, and why, is
+ * `@/features/auth/services/sign-in-mode`; an organization's link opens the
+ * member form, and the choice is remembered on this device. The personal form
+ * signs in through `signInByEmail`, so whatever its one field holds is an
+ * address. With signup off in the build there is no control and no personal
+ * form: the screen is the member form, as before.
+ *
  * Every rule is in `@/features/auth/services/sign-in`, which the node suite
  * executes; this hook holds state and wiring only.
  */
@@ -72,6 +84,9 @@ export function useSignIn(slug: string | undefined) {
   const { povratak } = useSearch({ strict: false });
   const organizationField = useRef<HTMLInputElement>(null);
   const usernameField = useRef<HTMLInputElement>(null);
+  // STORY 22.7: the personal form's address. Its own ref: the two forms'
+  // identity fields are never on screen together.
+  const emailField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   // Read ONCE, at mount: the prefill is a default value for an uncontrolled
   // field, and with a URL slug there is nothing to prefill.
@@ -80,6 +95,21 @@ export function useSignIn(slug: string | undefined) {
       ? lastOrganization.read(lastOrganization.deviceStorage())
       : lastOrganization.NOTHING_REMEMBERED,
   );
+  // AD-21's third switch: with signup off there are no personal accounts.
+  const signupOffered = signupEnabled();
+  // STORY 22.7: which form is on screen. Read ONCE, at mount, like the prefill.
+  const [mode, setMode] = useState<SignInMode>(() =>
+    initialMode({
+      slug,
+      signupOffered,
+      rememberedMode: readMode(lastOrganization.deviceStorage()),
+      rememberedOrganization: remembered,
+    }),
+  );
+  // Once the person changes the segment, no field takes focus on mounting:
+  // the arrow keys move between the two segments, and focus stays there.
+  const [modeChanged, setModeChanged] = useState(false);
+  const personal = mode === PERSONAL;
   // THE URL SLUG AS IT WILL BE SENT. The route's guard lets a capitalized or
   // padded segment through (`/prijava/DVD-Demo`), and `signIn` and the memory
   // both normalize it, so the row and the `Promijeni` prefill show the
@@ -116,6 +146,25 @@ export function useSignIn(slug: string | undefined) {
   const [resendFailure, setResendFailure] = useState<ReturnType<typeof mailFailureMessageKey>>(null);
   // The field is on screen unless the URL slug's row stands in for it.
   const organizationEditable = slug === undefined || editing;
+
+  // STORY 22.7: the segment. The other form mounts afresh, keeping only the
+  // entry the screen reopens with; a refusal about the other form goes.
+  //
+  // Never while an exchange is in flight: its answer belongs to the form that
+  // sent it. The password goes with the form (it is one account's, not the
+  // other's) and is masked again. An organization's link never writes the
+  // device's choice: only bare `/prijava`'s segment, or a sign-in, does.
+  function chooseMode(next: string): void {
+    if ((next !== PERSONAL && next !== MEMBER) || exchanging.current) return;
+
+    setMode(next);
+    setModeChanged(true);
+    setFailure(null);
+    setPasswordShown(false);
+    setEmailEntry(isEmailEntry(entryDefault));
+    if (passwordField.current !== null) passwordField.current.value = NO_ADDRESS;
+    if (slug === undefined) rememberMode(lastOrganization.deviceStorage(), next);
+  }
 
   function changeOrganization(): void {
     // Committed first, so the field exists to be focused.
@@ -174,6 +223,8 @@ export function useSignIn(slug: string | undefined) {
     setUnconfirmed(null);
     setResendFailure(null);
     setEmailEntry(isEmailEntry(entryDefault));
+    // The form mounts afresh, so its first field takes focus again.
+    setModeChanged(false);
   }
 
   function toggleForgot(): void {
@@ -183,16 +234,18 @@ export function useSignIn(slug: string | undefined) {
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
-    const username = usernameField.current;
+    const username = personal ? emailField.current : usernameField.current;
     const password = passwordField.current;
     // The row's slug, or what the field holds. `signIn` normalizes and judges
     // it, exactly as it judges the other two values.
     // STORY 19.2 (AD-12): an entry with an `@` is an email sign-in, and the
     // organization is neither read nor sent.
-    const byEmail = username !== null && isEmailEntry(username.value);
+    // STORY 22.7: the personal form's one field is always an address, and it
+    // has no organization to read.
+    const byEmail = personal || (username !== null && isEmailEntry(username.value));
     const organization = organizationEditable ? organizationField.current?.value : shownSlug;
 
-    if (username === null || password === null || organization === undefined || exchanging.current) {
+    if (username === null || password === null || (!personal && organization === undefined) || exchanging.current) {
       return;
     }
 
@@ -211,11 +264,16 @@ export function useSignIn(slug: string | undefined) {
     setPending(true);
 
     try {
-      const outcome = await signIn(supabaseClient().auth, {
-        username: username.value,
-        password: password.value,
-        slug: organization,
-      });
+      // The personal form. `organization` is defined on the member form (the
+      // guard above returned otherwise); the second operand only narrows it.
+      const outcome =
+        personal || organization === undefined
+        ? await signInByEmail(supabaseClient().auth, username.value, password.value)
+        : await signIn(supabaseClient().auth, {
+            username: username.value,
+            password: password.value,
+            slug: organization,
+          });
 
       // STORY 19.2: the right password on an address nobody confirmed yet.
       // The card shows *Potvrdi adresu e-pošte* in place of the form.
@@ -241,7 +299,9 @@ export function useSignIn(slug: string | undefined) {
       // REMEMBERED ONLY NOW, after the service accepted it, so a typo is never
       // stored. Only the normalized slug: nothing about the person. An email
       // sign-in names no organization, so nothing is remembered for it.
-      if (!byEmail) lastOrganization.remember(lastOrganization.deviceStorage(), organization);
+      if (!byEmail && organization !== undefined) lastOrganization.remember(lastOrganization.deviceStorage(), organization);
+      // STORY 22.7: the form that signed in is the one this device opens next.
+      rememberMode(lastOrganization.deviceStorage(), personal ? PERSONAL : MEMBER);
 
       // The return target, or `/` when there is none that is safe. Neither is
       // handed the session: it is established inside the client by the time
@@ -282,6 +342,7 @@ export function useSignIn(slug: string | undefined) {
     shownSlug,
     organizationField,
     usernameField,
+    emailField,
     passwordField,
     // What the field opens with: the URL slug after `Promijeni`, otherwise
     // what this device remembered, otherwise nothing.
@@ -295,6 +356,13 @@ export function useSignIn(slug: string | undefined) {
     // `remountDeps` remounts the screen when the slug changes, which a
     // params-only navigation would not do on its own.
     organizationFirst: slug === undefined && remembered === lastOrganization.NOTHING_REMEMBERED,
+    // STORY 22.7: which form, whether the segment is offered (only while signup
+    // is: otherwise there is only the member form), and whether a field may
+    // take focus as it mounts (only until the segment is changed).
+    mode,
+    personal,
+    modeOffered: signupOffered,
+    focusOnMount: !modeChanged,
     organizationEditable,
     passwordShown,
     forgotOpen,
@@ -308,8 +376,10 @@ export function useSignIn(slug: string | undefined) {
     resendFailure,
     // AD-21's third switch: the email recovery path and, on bare `/prijava`
     // only, the way to `/registracija` (UX-DR62).
-    signupOffered: signupEnabled(),
-    registerOffered: slug === undefined && signupEnabled(),
+    signupOffered,
+    // Under the personal form only, and never on an organization's link (UX-DR62).
+    registerOffered: slug === undefined && signupOffered && personal,
+    chooseMode,
     changeOrganization,
     organizationInput,
     usernameInput,
